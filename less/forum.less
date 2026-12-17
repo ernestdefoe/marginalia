@@ -226,6 +226,16 @@
   }
 }
 
+// Touch screens: docked under the header, clear of the system's own
+// selection menu, centred and as wide as the screen allows.
+.Marginalia-float.Marginalia-float--docked {
+  position: fixed;
+  top: ~'calc(@{header-height-phone} + env(safe-area-inset-top, 0px) + 8px)';
+  left: 50%;
+  transform: translateX(-50%);
+  justify-content: center;
+}
+
 // ============================================================
 //  Toolbar swatches
 // ============================================================
@@ -291,8 +301,8 @@
 }
 
 .Marginalia-lessonBookmark {
-  display: inline-block;
-  margin-inline-start: 8px;
+  display: block;
+  margin: 6px 0 0;
 
   .Button {
     width: auto;

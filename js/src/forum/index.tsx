@@ -282,7 +282,7 @@ function onSelection(origin: Element | null, touch = false): void {
     return;
   }
 
-  showToolbar(subject, description, anchorRect(selection.getRangeAt(0).getBoundingClientRect(), touch));
+  showToolbar(subject, description, anchorRect(selection.getRangeAt(0).getBoundingClientRect(), touch), touch);
 }
 
 /*

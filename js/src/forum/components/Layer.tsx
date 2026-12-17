@@ -29,6 +29,7 @@ interface LayerState {
   busy: boolean;
   note: string;
   highlight: Highlight | null;
+  docked: boolean;
 }
 
 /**
@@ -40,10 +41,16 @@ interface LayerState {
  * gets re-written on every redraw, and anything rendered into it would take
  * the reader's selection down with it the moment they made one.
  */
-let state: LayerState = { mode: null, subject: null, at: null, selection: null, ids: [], busy: false, note: '', highlight: null };
+let state: LayerState = { mode: null, subject: null, at: null, selection: null, ids: [], busy: false, note: '', highlight: null, docked: false };
 
-export function showToolbar(subject: Subject, selection: Description, at: At): void {
-  state = { ...state, mode: 'toolbar', subject, selection, at, busy: false };
+/**
+ * On a touch screen the bar is docked at the top of the screen instead of
+ * next to the words: iOS puts its own Copy / Look Up menu just above or
+ * below a long-pressed selection, and Android its floating toolbar, so a bar
+ * beside the selection ended up underneath one or the other.
+ */
+export function showToolbar(subject: Subject, selection: Description, at: At, docked = false): void {
+  state = { ...state, mode: 'toolbar', subject, selection, at, busy: false, docked };
   m.redraw();
 }
 
@@ -78,12 +85,13 @@ export default class Layer extends Component {
   view() {
     if (!state.mode) return <div className="Marginalia-layer" />;
 
-    const style = { top: `${state.at?.top ?? 0}px`, left: `${state.at?.left ?? 0}px` };
+    const docked = state.mode === 'toolbar' && state.docked;
+    const style = docked ? {} : { top: `${state.at?.top ?? 0}px`, left: `${state.at?.left ?? 0}px` };
 
     return (
       <div className="Marginalia-layer Marginalia-chrome">
         <div
-          className={`Marginalia-float Marginalia-float--${state.mode}`}
+          className={`Marginalia-float Marginalia-float--${state.mode}` + (docked ? ' Marginalia-float--docked' : '')}
           style={style}
           role={state.mode === 'toolbar' ? 'toolbar' : 'dialog'}
           aria-label={t(state.mode === 'toolbar' ? 'toolbar.label' : 'popup.label')}
@@ -103,7 +111,7 @@ export default class Layer extends Component {
   onupdate(vnode: Mithril.VnodeDOM) {
     const float = (vnode.dom as HTMLElement).querySelector<HTMLElement>('.Marginalia-float');
 
-    if (!float) return;
+    if (!float || float.classList.contains('Marginalia-float--docked')) return;
 
     const width = float.offsetWidth;
     const max = window.scrollX + document.documentElement.clientWidth - width - 8;
