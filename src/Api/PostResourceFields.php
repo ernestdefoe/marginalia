@@ -37,6 +37,15 @@ class PostResourceFields
                         ->values()
                         ->all();
                 }),
+
+            // Whether the reader bookmarked this post. 🚨 Members only: for a
+            // guest the field is not there at all, and extend.php does not
+            // eager load it, so a guest's post stream costs nothing extra.
+            // The bookmark resource's scope keeps it to the actor's own row.
+            Schema\Relationship\ToMany::make('marginaliaBookmarks')
+                ->type('marginalia-bookmarks')
+                ->includable()
+                ->visible(fn (Post $post, Context $context) => ! $context->getActor()->isGuest()),
         ];
     }
 }

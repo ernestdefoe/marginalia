@@ -1,8 +1,9 @@
-import type Post from 'flarum/common/models/Post';
+import app from 'flarum/forum/app';
 
 import { locate, plainText, rangeFor } from './anchor';
 import { highlightsFor } from '../state';
 import { isMine } from './mine';
+import { bodyOf, type Subject } from '../subject';
 import type Highlight from '../models/Highlight';
 
 /**
@@ -28,36 +29,74 @@ interface Segment {
   covering: Placed[];
   publicCount: number;
   mine: boolean;
+  color: string | null;
 }
 
-export function paint(element: HTMLElement, post: Post): void {
-  if (!element || !post) return;
+export function paint(element: HTMLElement, subject: Subject): void {
+  if (!element || !subject) return;
 
-  const body = element.querySelector<HTMLElement>('.Post-body');
+  const body = bodyOf(element);
 
   if (!body) return;
 
-  // So a click or a selection anywhere inside this post can name it without
-  // depending on core's markup.
-  element.dataset.marginaliaPost = String(post.id());
+  // So a click or a selection anywhere inside this subject can name it
+  // without depending on core's markup.
+  element.dataset.marginaliaSource = subject.source;
+  element.dataset.marginaliaId = subject.id;
 
   unpaint(body);
 
-  const highlights = highlightsFor(post);
+  const highlights = highlightsFor(subject);
 
-  if (!highlights.length) return;
+  if (highlights.length) {
+    const text = plainText(body);
+    const placed = place(text, highlights);
 
-  const text = plainText(body);
-  const placed = place(text, highlights);
+    // 🚨 Applied back to front. Wrapping text in a span splits the text node
+    // it was in, which invalidates every offset after it — going backwards
+    // means each wrap only disturbs text the loop has already dealt with.
+    segmentsFor(text, placed)
+      .reverse()
+      .forEach((segment) => wrap(body, segment));
+  }
 
-  if (!placed.length) return;
+  flashPending(body, highlights);
+}
 
-  // 🚨 Applied back to front. Wrapping text in a span splits the text node it
-  // was in, which invalidates every offset after it — going backwards means
-  // each wrap only disturbs text the loop has already dealt with.
-  segmentsFor(text, placed)
-    .reverse()
-    .forEach((segment) => wrap(body, segment));
+/**
+ * "Jump to" from the highlights page: once the passage is drawn, bring it
+ * into view and make it pulse, once. A passage that has been edited away
+ * cannot be shown, so the reader is told rather than left looking.
+ */
+let pending: string | null = null;
+
+export function flashOnArrival(id: string): void {
+  pending = id;
+}
+
+function flashPending(body: HTMLElement, highlights: Highlight[]): void {
+  if (!pending || !highlights.some((h) => String(h.id()) === pending)) return;
+
+  const id = pending;
+  pending = null;
+
+  // Let core finish scrolling to the post first; then the passage.
+  setTimeout(() => {
+    const mark = Array.from(body.querySelectorAll<HTMLElement>('.' + MARK)).find((span) =>
+      (span.dataset.marginaliaIds || '').split(',').includes(id)
+    );
+
+    if (!mark) {
+      app.alerts.show({ type: 'warning' }, app.translator.trans('ernestdefoe-marginalia.forum.jump.gone'));
+
+      return;
+    }
+
+    mark.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    mark.classList.remove('Marginalia-flash');
+    void mark.offsetWidth; // restart the animation
+    mark.classList.add('Marginalia-flash');
+  }, 450);
 }
 
 /**
@@ -113,10 +152,22 @@ function segmentsFor(text: string, placed: Placed[]): Segment[] {
       covering,
       publicCount: covering.filter((c) => c.highlight.isPublic()).length,
       mine: covering.some((c) => isMine(c.highlight)),
+      color: colorOf(covering),
     });
   }
 
   return segments;
+}
+
+/**
+ * The reader's own colour for a stretch: of their marks covering it, the one
+ * made last wins, the way a second pass with a highlighter pen covers the
+ * first. Other people's colours are never sent, so never drawn.
+ */
+function colorOf(covering: Placed[]): string | null {
+  const own = covering.filter((c) => isMine(c.highlight) && c.highlight.color()).sort((a, b) => Number(a.highlight.id()) - Number(b.highlight.id()));
+
+  return own.length ? own[own.length - 1].highlight.color() || null : null;
 }
 
 function wrap(body: HTMLElement, segment: Segment): void {
@@ -131,6 +182,7 @@ function wrap(body: HTMLElement, segment: Segment): void {
   span.dataset.marginaliaIds = segment.covering.map((c) => c.highlight.id()).join(',');
 
   if (segment.mine) span.dataset.marginaliaMine = 'true';
+  if (segment.color) span.dataset.marginaliaColor = segment.color;
 
   // Four steps is as much as a background tint can say before it stops
   // meaning anything. Past three marks it is simply "a lot of people".

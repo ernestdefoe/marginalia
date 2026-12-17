@@ -1,15 +1,18 @@
 import app from 'flarum/forum/app';
 import Component from 'flarum/common/Component';
 import Button from 'flarum/common/components/Button';
+import Link from 'flarum/common/components/Link';
 import LoadingIndicator from 'flarum/common/components/LoadingIndicator';
 import username from 'flarum/common/helpers/username';
 import RequestError from 'flarum/common/utils/RequestError';
-import type Post from 'flarum/common/models/Post';
+import type Mithril from 'mithril';
 
 import { remember, forget, highlightsFor, repaint } from '../state';
 import { isMine } from '../utils/mine';
+import { COLORS, lastColor, rememberColor, type Color } from '../utils/colors';
 import type Highlight from '../models/Highlight';
 import type { Description } from '../utils/anchor';
+import type { Subject } from '../subject';
 
 interface At {
   top: number;
@@ -18,7 +21,7 @@ interface At {
 
 interface LayerState {
   mode: 'toolbar' | 'popup' | null;
-  post: Post | null;
+  subject: Subject | null;
   at: At | null;
   selection: Description | null;
   ids: string[];
@@ -36,17 +39,17 @@ interface LayerState {
  * gets re-written on every redraw, and anything rendered into it would take
  * the reader's selection down with it the moment they made one.
  */
-let state: LayerState = { mode: null, post: null, at: null, selection: null, ids: [], busy: false, note: '', highlight: null };
+let state: LayerState = { mode: null, subject: null, at: null, selection: null, ids: [], busy: false, note: '', highlight: null };
 
-export function showToolbar(post: Post, selection: Description, at: At): void {
-  state = { ...state, mode: 'toolbar', post, selection, at, busy: false };
+export function showToolbar(subject: Subject, selection: Description, at: At): void {
+  state = { ...state, mode: 'toolbar', subject, selection, at, busy: false };
   m.redraw();
 }
 
-export function showPopup(post: Post, ids: string[], at: At | null): void {
-  const mine = highlightsFor(post).find((h) => ids.includes(String(h.id())) && isMine(h));
+export function showPopup(subject: Subject, ids: string[], at: At | null): void {
+  const mine = highlightsFor(subject).find((h) => ids.includes(String(h.id())) && isMine(h));
 
-  state = { ...state, mode: 'popup', post, ids, at, highlight: mine || null, note: mine?.note() || '', busy: false };
+  state = { ...state, mode: 'popup', subject, ids, at, highlight: mine || null, note: mine?.note() || '', busy: false };
   m.redraw();
 }
 
@@ -57,6 +60,19 @@ export function dismiss(): void {
   m.redraw();
 }
 
+export function isOpen(): boolean {
+  return state.mode !== null;
+}
+
+/** Public marks: posts only, and only while the forum allows them. */
+function canMarkPublicly(subject: Subject | null): boolean {
+  return !!subject?.post && app.forum.attribute<boolean>('marginaliaPublicMarks') !== false;
+}
+
+function t(key: string, params: Record<string, unknown> = {}) {
+  return app.translator.trans('ernestdefoe-marginalia.forum.' + key, params);
+}
+
 export default class Layer extends Component {
   view() {
     if (!state.mode) return <div className="Marginalia-layer" />;
@@ -65,54 +81,105 @@ export default class Layer extends Component {
 
     return (
       <div className="Marginalia-layer Marginalia-chrome">
-        <div className={`Marginalia-float Marginalia-float--${state.mode}`} style={style} data-marginalia-ids={(state.ids || []).join(',')}>
+        <div
+          className={`Marginalia-float Marginalia-float--${state.mode}`}
+          style={style}
+          role={state.mode === 'toolbar' ? 'toolbar' : 'dialog'}
+          aria-label={t(state.mode === 'toolbar' ? 'toolbar.label' : 'popup.label')}
+          data-marginalia-ids={(state.ids || []).join(',')}
+        >
           {state.mode === 'toolbar' ? this.toolbar() : this.popup()}
         </div>
       </div>
     );
   }
 
+  /**
+   * 🚨 Kept on screen. The float is placed at the selection's left edge, and
+   * at 390px a selection near the right margin put most of the bar past the
+   * edge of the phone. Measured after it is drawn, then pulled back in.
+   */
+  onupdate(vnode: Mithril.VnodeDOM) {
+    const float = (vnode.dom as HTMLElement).querySelector<HTMLElement>('.Marginalia-float');
+
+    if (!float) return;
+
+    const width = float.offsetWidth;
+    const max = window.scrollX + document.documentElement.clientWidth - width - 8;
+    const left = parseFloat(float.style.left || '0');
+
+    if (left > max) float.style.left = `${Math.max(window.scrollX + 8, max)}px`;
+  }
+
   toolbar() {
     if (state.busy) return <LoadingIndicator display="inline" size="small" />;
 
-    // 🚨 Not `Button--icon`: that class is core's icon-ONLY button and it
-    // hides the label, so both actions rendered as bare glyphs with no words.
+    // 🚨 Not `Button--icon` for the labelled actions: that class is core's
+    // icon-ONLY button and it hides the label.
     return [
-      <Button className="Button Marginalia-action" icon="fas fa-highlighter" onclick={() => this.create(true)}>
-        {app.translator.trans('ernestdefoe-marginalia.forum.toolbar.highlight')}
+      <div className="Marginalia-swatches">
+        {COLORS.map((color) => (
+          <button
+            type="button"
+            className={`Marginalia-swatch Marginalia-swatch--${color}`}
+            aria-label={t('toolbar.color', { color: t('colors.' + color) })}
+            title={t('colors.' + color)}
+            onclick={() => this.create(false, color)}
+          />
+        ))}
+      </div>,
+      <Button className="Button Marginalia-action" icon="fas fa-note-sticky" onclick={() => this.create(false, lastColor(), true)}>
+        {t('toolbar.note')}
       </Button>,
-      <Button className="Button Marginalia-action" icon="fas fa-note-sticky" onclick={() => this.create(false)}>
-        {app.translator.trans('ernestdefoe-marginalia.forum.toolbar.note')}
-      </Button>,
+      canMarkPublicly(state.subject) ? (
+        <Button className="Button Marginalia-action" icon="fas fa-users" onclick={() => this.create(true, null)}>
+          {t('toolbar.public')}
+        </Button>
+      ) : null,
     ];
   }
 
   popup() {
-    const all = highlightsFor(state.post).filter((h) => state.ids.includes(String(h.id())));
+    const all = highlightsFor(state.subject).filter((h) => state.ids.includes(String(h.id())));
     const publicOnes = all.filter((h) => h.isPublic());
     const others = publicOnes.filter((h) => !isMine(h));
     const mine = state.highlight;
+    const user = app.session.user;
 
     return (
       <div className="Marginalia-card">
         <div className="Marginalia-card-heat">
           {publicOnes.length
-            ? app.translator.trans('ernestdefoe-marginalia.forum.popup.marked_by', {
+            ? t('popup.marked_by', {
                 count: publicOnes.length,
                 names: others
                   .slice(0, 3)
                   .map((h) => username(h.user() || null))
                   .join(', '),
               })
-            : app.translator.trans('ernestdefoe-marginalia.forum.popup.private_only')}
+            : t('popup.private_only')}
         </div>
 
         {mine ? (
           <div className="Marginalia-card-note">
+            <div className="Marginalia-swatches Marginalia-swatches--card" role="radiogroup" aria-label={t('popup.color')}>
+              {COLORS.map((color) => (
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={mine.color() === color ? 'true' : 'false'}
+                  className={`Marginalia-swatch Marginalia-swatch--${color}` + (mine.color() === color ? ' is-active' : '')}
+                  aria-label={t('colors.' + color)}
+                  title={t('colors.' + color)}
+                  onclick={() => this.setColor(color)}
+                />
+              ))}
+            </div>
             <textarea
               className="FormControl"
               rows={3}
-              placeholder={app.translator.trans('ernestdefoe-marginalia.forum.popup.note_placeholder')}
+              dir="auto"
+              placeholder={t('popup.note_placeholder')}
               value={state.note}
               oninput={(e: InputEvent) => {
                 state.note = (e.target as HTMLTextAreaElement).value;
@@ -120,27 +187,34 @@ export default class Layer extends Component {
             />
             <div className="Marginalia-card-actions">
               <Button className="Button Button--primary Button--small" loading={state.busy} onclick={() => this.saveNote()}>
-                {app.translator.trans('ernestdefoe-marginalia.forum.popup.save')}
+                {t('popup.save')}
               </Button>
-              <Button className="Button Button--link Button--small" onclick={() => this.toggleVisibility()}>
-                {mine.isPublic()
-                  ? app.translator.trans('ernestdefoe-marginalia.forum.popup.make_private')
-                  : app.translator.trans('ernestdefoe-marginalia.forum.popup.make_public')}
-              </Button>
+              {canMarkPublicly(state.subject) || mine.isPublic() ? (
+                <Button className="Button Button--link Button--small" onclick={() => this.toggleVisibility()}>
+                  {mine.isPublic() ? t('popup.make_private') : t('popup.make_public')}
+                </Button>
+              ) : null}
               <Button className="Button Button--link Button--small Marginalia-remove" onclick={() => this.remove()}>
-                {app.translator.trans('ernestdefoe-marginalia.forum.popup.remove')}
+                {t('popup.remove')}
               </Button>
             </div>
+            {user ? (
+              <Link className="Marginalia-card-all" href={app.route('user.marginalia', { username: user.slug() })} onclick={() => dismiss()}>
+                {t('popup.all')}
+              </Link>
+            ) : null}
           </div>
         ) : null}
       </div>
     );
   }
 
-  async create(isPublic: boolean): Promise<void> {
-    const { post, selection } = state;
+  async create(isPublic: boolean, color: Color | null, openNote = false): Promise<void> {
+    const { subject, selection } = state;
 
-    if (!post || !selection) return;
+    if (!subject || !selection) return;
+
+    if (color) rememberColor(color);
 
     state.busy = true;
     m.redraw();
@@ -162,20 +236,38 @@ export default class Layer extends Component {
         (await highlight.save({
           ...selection,
           isPublic,
+          color,
           note: '',
-          relationships: { post },
+          source: subject.source,
+          sourceId: Number(subject.id),
+          ...(subject.post ? { relationships: { post: subject.post } } : {}),
         })) || highlight;
 
-      remember(post, created);
+      remember(subject, created);
 
-      // A private mark exists to carry a note, so go straight to writing one.
-      if (isPublic) {
-        dismiss();
+      if (openNote) {
+        showPopup(subject, [String(created.id())], state.at);
       } else {
-        showPopup(post, [String(created.id())], state.at);
+        dismiss();
       }
 
       window.getSelection()?.removeAllRanges();
+    } catch (error) {
+      failed(error);
+    }
+
+    m.redraw();
+  }
+
+  async setColor(color: Color): Promise<void> {
+    if (!state.highlight) return;
+
+    rememberColor(color);
+
+    try {
+      await state.highlight.save({ color });
+
+      if (state.subject) repaint(state.subject);
     } catch (error) {
       failed(error);
     }
@@ -212,7 +304,7 @@ export default class Layer extends Component {
       state.busy = false;
 
       // The heat counts public marks only, so the post's colour changes too.
-      if (state.post) repaint(state.post);
+      if (state.subject) repaint(state.subject);
     } catch (error) {
       failed(error);
     }
@@ -229,7 +321,7 @@ export default class Layer extends Component {
     try {
       await state.highlight.delete();
 
-      if (state.post) forget(state.post, state.highlight);
+      if (state.subject) forget(state.subject, state.highlight);
       dismiss();
     } catch (error) {
       failed(error);
@@ -252,6 +344,6 @@ function failed(error: unknown): void {
   state.busy = false;
 
   if (!(error instanceof RequestError)) {
-    app.alerts.show({ type: 'error' }, app.translator.trans('ernestdefoe-marginalia.forum.error'));
+    app.alerts.show({ type: 'error' }, t('error'));
   }
 }

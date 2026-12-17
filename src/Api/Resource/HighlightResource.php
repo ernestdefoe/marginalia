@@ -2,22 +2,37 @@
 
 namespace ErnestDefoe\Marginalia\Api\Resource;
 
+use ErnestDefoe\Marginalia\Api\Listing;
+use ErnestDefoe\Marginalia\Model\Bookmark;
 use ErnestDefoe\Marginalia\Model\Highlight;
+use ErnestDefoe\Marginalia\Source\Sources;
 use Flarum\Api\Context;
 use Flarum\Api\Endpoint;
 use Flarum\Api\Resource\AbstractDatabaseResource;
 use Flarum\Api\Schema;
-use Flarum\Post\Post;
+use Flarum\Foundation\ValidationException;
+use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
+use Symfony\Contracts\Translation\TranslatorInterface;
 use Tobyz\JsonApiServer\Context as BaseContext;
 use Tobyz\JsonApiServer\Exception\BadRequestException;
+use Tobyz\JsonApiServer\Pagination\Pagination;
+use Tobyz\JsonApiServer\Schema\Field\Attribute;
 
 /**
  * @extends AbstractDatabaseResource<Highlight>
  */
 class HighlightResource extends AbstractDatabaseResource
 {
+    public function __construct(
+        private Sources $sources,
+        private Listing $listing,
+        private SettingsRepositoryInterface $settings,
+        private TranslatorInterface $translator
+    ) {
+    }
+
     public function type(): string
     {
         return 'marginalia-highlights';
@@ -36,18 +51,13 @@ class HighlightResource extends AbstractDatabaseResource
     public function endpoints(): array
     {
         return [
-            // 🚨 No Index endpoint on purpose. Marks are carried by the post
-            // they are on (see Api\PostResourceFields), and Flarum 2 has no
-            // JSON:API filters — `filter[post]=` would mean registering a
-            // model searcher to answer a question the post stream already
-            // answers. What is left here is the three writes.
             Endpoint\Create::make()
                 ->authenticated()
                 ->can('marginalia.highlight'),
 
-            // Only the author edits a mark, and only its note and its
-            // visibility — the anchor is a record of what was marked and when,
-            // not a field.
+            // Only the author edits a mark: its note, its colour and its
+            // visibility. The anchor is a record of what was marked, not a
+            // field.
             Endpoint\Update::make()
                 ->authenticated()
                 ->can('edit'),
@@ -55,11 +65,52 @@ class HighlightResource extends AbstractDatabaseResource
             Endpoint\Delete::make()
                 ->authenticated()
                 ->can('delete'),
+
+            // 🚨 The reader's OWN marks and nobody else's: the "My highlights"
+            // page, and a lesson's marks when it is opened. Post marks still
+            // travel with their post (Api\PostResourceFields); this is never
+            // how a post stream gets them.
+            Endpoint\Index::make()
+                ->authenticated()
+                ->paginate(30, 200)
+                ->query(function ($query, ?Pagination $pagination, Context $context, array $filters) {
+                    /** @var Builder<Highlight> $query */
+                    $this->listing->own($query, $context->getActor(), 'marginalia_highlights');
+                    $this->listing->filter($query, $filters, $context->getActor(), withText: true);
+                    $query->orderByDesc('created_at')->orderByDesc('id');
+
+                    if ($pagination && method_exists($pagination, 'apply')) {
+                        $pagination->apply($query);
+                    }
+
+                    return $context->withQuery($query);
+                })
+                ->after(fn (Context $context, iterable $models) => $this->sources->label($models, $context->getActor()))
+                ->meta([
+                    // Opening one lesson asks for its marks; whether the reader
+                    // bookmarked it rides along, so the page makes one request.
+                    Attribute::make('marginaliaBookmarked')
+                        ->get(function (Context $context) {
+                            $filter = (array) $context->queryParam('filter', []);
+
+                            if (! isset($filter['source'], $filter['sourceId'])) {
+                                return null;
+                            }
+
+                            return Bookmark::query()
+                                ->where('user_id', $context->getActor()->id)
+                                ->where('source', (string) $filter['source'])
+                                ->where('source_id', (int) $filter['sourceId'])
+                                ->exists();
+                        }),
+                ]),
         ];
     }
 
     public function fields(): array
     {
+        $owner = fn (Highlight $h, Context $context) => $context->getActor()->id === $h->user_id;
+
         return [
             Schema\Boolean::make('isPublic')
                 ->property('is_public')
@@ -72,13 +123,41 @@ class HighlightResource extends AbstractDatabaseResource
             Schema\Str::make('note')
                 ->nullable()
                 ->writable()
-                ->visible(fn (Highlight $h, Context $context) => $context->getActor()->id === $h->user_id)
+                ->visible($owner)
                 ->maxLength(2000),
+
+            // The reader's own colour coding: theirs alone, like the note.
+            Schema\Str::make('color')
+                ->nullable()
+                ->writable()
+                ->visible($owner)
+                ->in(Highlight::COLORS),
+
+            Schema\Str::make('source')
+                ->writableOnCreate()
+                ->default('post')
+                ->in($this->sources->names())
+                ->maxLength(40),
+
+            Schema\Integer::make('sourceId')
+                ->property('source_id')
+                ->nullable()
+                ->writableOnCreate()
+                ->min(1),
+
+            // Title and route of where the mark is, for the reader's own list.
+            Schema\Arr::make('sourceLabel')
+                ->visible(fn (Highlight $h, Context $context) => $h->marginaliaLabel !== null && $owner($h, $context))
+                ->get(fn (Highlight $h) => $h->marginaliaLabel),
 
             ...$this->anchorFields(),
 
             Schema\DateTime::make('createdAt')
                 ->property('created_at'),
+
+            Schema\DateTime::make('updatedAt')
+                ->property('updated_at')
+                ->visible($owner),
 
             Schema\Relationship\ToOne::make('user')
                 ->type('users')
@@ -86,8 +165,8 @@ class HighlightResource extends AbstractDatabaseResource
 
             Schema\Relationship\ToOne::make('post')
                 ->type('posts')
-                ->writableOnCreate()
-                ->required(),
+                ->nullable()
+                ->writableOnCreate(),
         ];
     }
 
@@ -134,22 +213,57 @@ class HighlightResource extends AbstractDatabaseResource
      */
     public function creating(object $model, BaseContext $context): ?object
     {
-        $model->user_id = $context->getActor()->id;
+        /** @var Highlight $model */
+        $actor = $context->getActor();
+        $body = $context->body();
+        $name = (string) ($model->source ?: 'post');
+        $source = $this->sources->get($name);
 
-        // 🚨 The post has to be checked here, not trusted from the payload.
-        // `post` is a writable relationship, so without this a member could
-        // anchor a highlight to a post in a private tag they cannot read and
-        // then read its text back out of their own highlight.
-        $post = Post::query()
-            ->whereVisibleTo($context->getActor())
-            ->find(Arr::get($context->body(), 'data.relationships.post.data.id'));
+        // A post can be named by the relationship (as every client before
+        // 1.1 does) or by sourceId.
+        $id = (int) ($name === 'post'
+            ? (Arr::get($body, 'data.relationships.post.data.id') ?? $model->source_id)
+            : $model->source_id);
 
-        if (! $post) {
-            throw new BadRequestException('post');
+        // 🚨 The item has to be checked here, not trusted from the payload.
+        // Without this a member could anchor a highlight to a post in a tag
+        // they cannot read, or to a locked lesson, and read its text back out
+        // of their own highlight.
+        if (! $source || ! $id || ! $source->canMark($actor, $id)) {
+            throw new BadRequestException($name === 'post' ? 'post' : 'sourceId');
         }
 
-        $model->post_id = $post->id;
+        // A client that does not say (every client before 1.1) gets what the
+        // forum allows: public on a post while public marks are on, else not.
+        if (! Arr::has($body, 'data.attributes.isPublic')) {
+            $model->is_public = $name === 'post' && $this->publicAllowed();
+        }
+
+        $model->user_id = $actor->id;
+        $model->source = $name;
+        $model->source_id = $id;
+        $model->post_id = $name === 'post' ? $id : null;
 
         return $model;
+    }
+
+    /**
+     * Public marks exist on posts only, and only while the forum allows them.
+     */
+    public function saving(object $model, BaseContext $context): ?object
+    {
+        /** @var Highlight $model */
+        if ($model->is_public && ($model->isDirty('is_public') || ! $model->exists)) {
+            if ($model->source !== 'post' || ! $this->publicAllowed()) {
+                throw new ValidationException(['isPublic' => $this->translator->trans('ernestdefoe-marginalia.api.public_off')]);
+            }
+        }
+
+        return $model;
+    }
+
+    private function publicAllowed(): bool
+    {
+        return (bool) $this->settings->get('ernestdefoe-marginalia.public_marks', true);
     }
 }

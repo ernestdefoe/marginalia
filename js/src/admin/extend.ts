@@ -25,6 +25,12 @@ import Admin from 'flarum/common/extenders/Admin';
  */
 export default [
   new Admin()
+    .setting(() => ({
+      setting: 'ernestdefoe-marginalia.public_marks',
+      type: 'boolean',
+      label: app.translator.trans('ernestdefoe-marginalia.admin.settings.public_marks_label'),
+      help: app.translator.trans('ernestdefoe-marginalia.admin.settings.public_marks_help'),
+    }))
     .permission(
       () => ({
         icon: 'fas fa-highlighter',

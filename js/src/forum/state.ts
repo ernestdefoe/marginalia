@@ -1,30 +1,41 @@
+import app from 'flarum/forum/app';
 import type Post from 'flarum/common/models/Post';
 
+import type Bookmark from './models/Bookmark';
 import type Highlight from './models/Highlight';
+import { keyOf, type Subject } from './subject';
 
 /**
- * The marks on a post.
+ * The marks and bookmarks on each subject.
  *
- * They arrive with the post itself — the API carries them as a relationship —
- * so there is no loading to do here. What this does hold is the difference
- * between what the server sent and what the reader has done since: a mark made
- * a moment ago is not in the post's relationship, and one just removed still
- * is.
+ * Post marks arrive with the post itself — the API carries them as a
+ * relationship — so there is nothing to load for a post. Any other subject (a
+ * lesson) is fetched once, in one request that also says whether the reader
+ * bookmarked it.
+ *
+ * What this also holds is the difference between what the server sent and
+ * what the reader has done since: a mark made a moment ago is not in the
+ * post's relationship, and one just removed still is.
  */
-const added = new Map<string, Highlight[]>(); // post id -> Highlight[]
+const added = new Map<string, Highlight[]>(); // subject key -> Highlight[]
 const removed = new Set<string>(); // highlight id
+const fetched = new Map<string, Highlight[]>(); // non-post subject key -> Highlight[]
+const loading = new Set<string>();
+const bookmarks = new Map<string, Bookmark | null>(); // subject key -> the reader's bookmark (local truth)
 
 function relationship(post: Post): Highlight[] {
   return (post.marginaliaHighlights() || []).filter((highlight): highlight is Highlight => !!highlight);
 }
 
-export function highlightsFor(post: Post | null): Highlight[] {
-  if (!post) return [];
+export function highlightsFor(subject: Subject | null): Highlight[] {
+  if (!subject) return [];
 
-  const local = added.get(String(post.id())) || [];
+  const key = keyOf(subject);
+  const server = subject.post ? relationship(subject.post) : fetched.get(key) || [];
+  const local = added.get(key) || [];
   const seen = new Set<string>();
 
-  return [...relationship(post), ...local].filter((highlight) => {
+  return [...server, ...local].filter((highlight) => {
     const id = String(highlight.id());
 
     if (seen.has(id) || removed.has(id)) return false;
@@ -35,28 +46,89 @@ export function highlightsFor(post: Post | null): Highlight[] {
   });
 }
 
-export function remember(post: Post, highlight: Highlight): void {
-  const id = String(post.id());
+/**
+ * Fetch a non-post subject's marks, once. Members only: a guest has no marks
+ * of their own and no lesson has public ones, so a guest never asks.
+ */
+export function load(subject: Subject): void {
+  const key = keyOf(subject);
 
-  if (!added.has(id)) added.set(id, []);
+  if (subject.post || !app.session.user || fetched.has(key) || loading.has(key)) return;
 
-  added.get(id)!.push(highlight);
-  repaint(post);
+  loading.add(key);
+
+  app.store
+    .find<Highlight[]>('marginalia-highlights', { filter: { source: subject.source, sourceId: subject.id }, page: { limit: 200, total: 0 } })
+    .then((results) => {
+      fetched.set(key, [...results]);
+
+      const bookmarked = (results.payload as { meta?: { marginaliaBookmarked?: boolean | null } }).meta?.marginaliaBookmarked;
+
+      if (!bookmarks.has(key) && typeof bookmarked === 'boolean') {
+        // The id is not needed to show the state; removing one looks it up.
+        bookmarks.set(
+          key,
+          bookmarked
+            ? (app.store.createRecord('marginalia-bookmarks', { attributes: { source: subject.source, sourceId: Number(subject.id) } }) as Bookmark)
+            : null
+        );
+      }
+    })
+    .catch(() => {
+      // Quiet: a lesson whose marks could not be fetched is shown as written.
+      fetched.set(key, []);
+    })
+    .finally(() => {
+      loading.delete(key);
+      m.redraw();
+    });
 }
 
-export function forget(post: Post, highlight: Highlight): void {
+export function isLoaded(subject: Subject): boolean {
+  return !!subject.post || fetched.has(keyOf(subject));
+}
+
+export function remember(subject: Subject, highlight: Highlight): void {
+  const key = keyOf(subject);
+
+  if (!added.has(key)) added.set(key, []);
+
+  added.get(key)!.push(highlight);
+  repaint(subject);
+}
+
+export function forget(subject: Subject, highlight: Highlight): void {
   removed.add(String(highlight.id()));
-  repaint(post);
+  repaint(subject);
 }
 
 /**
- * Let the post draw its marks again on the next redraw.
+ * Let the subject draw its marks again on the next redraw.
  *
  * 🚨 Core's Post component only re-renders when the post's `freshness`
  * changes, and painting happens in its `onupdate`. A mark added, removed or
  * made public changes nothing core tracks, so without this the post keeps
  * its old DOM and the change shows only after a reload.
  */
-export function repaint(post: Post): void {
-  post.freshness = new Date();
+export function repaint(subject: Subject): void {
+  if (subject.post) subject.post.freshness = new Date();
+
+  m.redraw();
+}
+
+export function bookmarkOf(subject: Subject): Bookmark | null {
+  const key = keyOf(subject);
+
+  if (bookmarks.has(key)) return bookmarks.get(key) || null;
+
+  if (subject.post) {
+    return (subject.post.marginaliaBookmarks() || []).find((b): b is Bookmark => !!b) || null;
+  }
+
+  return null;
+}
+
+export function setBookmark(subject: Subject, bookmark: Bookmark | null): void {
+  bookmarks.set(keyOf(subject), bookmark);
+  repaint(subject);
 }

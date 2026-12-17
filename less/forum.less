@@ -147,3 +147,381 @@
     color: #e35d6a;
   }
 }
+
+// ============================================================
+//  The reader's own colours
+// ============================================================
+//
+// A reader's colour wins over the heat on their own screen: it is theirs, and
+// nobody else is sent it. Defined once as custom properties so the toolbar
+// swatches, the marks and the highlights page agree. The tint is mixed with
+// transparency, so the post's own text colour stays readable on light and
+// dark themes alike; dark themes get a stronger mix to stay visible.
+.Marginalia-host,
+.Post-body,
+[data-marginalia-body],
+.MarginaliaPage {
+  --marginalia-yellow: #f2c200;
+  --marginalia-green: #2fb344;
+  --marginalia-blue: #3b82f6;
+  --marginalia-pink: #e64593;
+  --marginalia-purple: #8b5cf6;
+  --marginalia-mix: 32%;
+}
+
+:root[data-theme^='dark'] {
+  .Post-body,
+  [data-marginalia-body],
+  .MarginaliaPage {
+    --marginalia-mix: 42%;
+  }
+}
+
+.marginalia-colors(@name) {
+  .Marginalia-mark[data-marginalia-color='@{name}'] {
+    background: ~"color-mix(in srgb, var(--marginalia-@{name}) var(--marginalia-mix), transparent)";
+    border-bottom: 0;
+  }
+
+  .Marginalia-swatch--@{name} {
+    background: ~'var(--marginalia-@{name})';
+  }
+
+  .MarginaliaPage-item[data-marginalia-color='@{name}'] {
+    border-inline-start-color: ~'var(--marginalia-@{name})';
+
+    .MarginaliaPage-quote {
+      background: ~"color-mix(in srgb, var(--marginalia-@{name}) 14%, transparent)";
+    }
+  }
+}
+
+.marginalia-colors(yellow);
+.marginalia-colors(green);
+.marginalia-colors(blue);
+.marginalia-colors(pink);
+.marginalia-colors(purple);
+
+// Jumping here from the highlights page: one pulse, then the usual tint.
+.Marginalia-mark.Marginalia-flash {
+  animation: marginalia-flash 1.6s ease-out 1;
+}
+
+@keyframes marginalia-flash {
+  0%,
+  35% {
+    box-shadow: 0 0 0 3px var(--primary-color);
+  }
+
+  100% {
+    box-shadow: 0 0 0 3px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .Marginalia-mark.Marginalia-flash {
+    animation: none;
+    outline: 2px solid var(--primary-color);
+  }
+}
+
+// ============================================================
+//  Toolbar swatches
+// ============================================================
+.Marginalia-float--toolbar {
+  align-items: center;
+  flex-wrap: wrap;
+  max-width: ~'calc(100vw - 16px)';
+}
+
+.Marginalia-swatches {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+}
+
+// 32px on a phone: anything smaller is a miss under a thumb.
+.Marginalia-swatch {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 2px solid var(--body-bg);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--control-bg);
+  cursor: pointer;
+  flex: 0 0 auto;
+
+  &:hover,
+  &:focus-visible {
+    box-shadow: 0 0 0 2px var(--text-color);
+  }
+
+  &.is-active {
+    box-shadow: 0 0 0 2px var(--text-color);
+  }
+
+  @media (pointer: coarse) {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+.Marginalia-swatches--card {
+  padding: 0 0 8px;
+}
+
+.Marginalia-card .Marginalia-card-all {
+  display: inline-block;
+  margin-top: 8px;
+  font-size: 90%;
+  color: var(--link-color, var(--primary-color));
+}
+
+// ============================================================
+//  Bookmarks
+// ============================================================
+.Marginalia-bookmarked {
+  color: var(--primary-color);
+  font-size: 0.9em;
+}
+
+.Marginalia-lessonBookmark {
+  display: inline-block;
+  margin-inline-start: 8px;
+
+  .Button {
+    width: auto;
+  }
+
+  .Marginalia-bookmarkButton.is-on .icon {
+    color: var(--primary-color);
+  }
+}
+
+// ============================================================
+//  My highlights page
+// ============================================================
+.MarginaliaPage {
+  min-width: 0;
+}
+
+.MarginaliaPage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.MarginaliaPage-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.MarginaliaPage-tab.Button {
+  color: var(--muted-color);
+  font-weight: bold;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding-inline: 4px;
+  margin-inline-end: 12px;
+
+  &.is-active {
+    color: var(--text-color);
+    border-bottom-color: var(--primary-color);
+  }
+}
+
+.MarginaliaPage-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-bottom: 18px;
+
+  .MarginaliaPage-search {
+    flex: 1 1 240px;
+    min-width: 0;
+  }
+
+  .MarginaliaPage-source {
+    width: auto;
+    max-width: 100%;
+  }
+
+  .MarginaliaPage-notes {
+    margin: 0;
+    color: var(--text-color);
+    white-space: nowrap;
+  }
+}
+
+.MarginaliaPage-colors {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.MarginaliaPage-colorAll {
+  border: 1px solid var(--control-bg);
+  background: transparent;
+  color: var(--control-color);
+  border-radius: 12px;
+  padding: 2px 10px;
+  font-size: 85%;
+  cursor: pointer;
+
+  &.is-active {
+    background: var(--control-bg);
+    color: var(--text-color);
+  }
+}
+
+.MarginaliaPage-group {
+  margin-bottom: 26px;
+}
+
+.MarginaliaPage-groupTitle {
+  font-size: 16px;
+  margin: 0 0 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+// 🚨 Beats theme link rules (Bespoke colours links at 0,3,1).
+html:not(#x-hi) .MarginaliaPage .MarginaliaPage-title {
+  color: var(--text-color);
+  font-weight: bold;
+}
+
+.MarginaliaPage-context {
+  color: var(--muted-color);
+  font-size: 13px;
+  font-weight: normal;
+}
+
+.MarginaliaPage-gone {
+  color: var(--muted-color);
+  font-style: italic;
+}
+
+.MarginaliaPage-item {
+  border-inline-start: 4px solid var(--control-bg);
+  padding: 6px 0 6px 14px;
+  padding-inline: 14px 0;
+  margin-bottom: 14px;
+  min-width: 0;
+}
+
+.MarginaliaPage-quote {
+  margin: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--border-radius);
+  color: var(--text-color);
+  font-size: 15px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.MarginaliaPage-note {
+  margin: 8px 0 0;
+  color: var(--text-color);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+
+  &::before {
+    content: '\f249';
+    font-family: 'Font Awesome 6 Free', 'Font Awesome 5 Free';
+    font-weight: 900;
+    color: var(--muted-color);
+    margin-inline-end: 6px;
+  }
+}
+
+.MarginaliaPage-edit {
+  margin-top: 8px;
+
+  textarea {
+    width: 100%;
+  }
+}
+
+.MarginaliaPage-editActions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.MarginaliaPage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 6px;
+  color: var(--muted-color);
+  font-size: 13px;
+
+  .Button {
+    width: auto;
+    color: var(--control-color);
+  }
+}
+
+.MarginaliaPage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin-inline-start: auto;
+}
+
+.MarginaliaPage-public {
+  border: 1px solid var(--control-bg);
+  border-radius: 10px;
+  padding: 0 8px;
+}
+
+.MarginaliaPage-bookmarks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.MarginaliaPage-bookmark {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--control-bg);
+  min-width: 0;
+}
+
+.MarginaliaPage-bookmarkIcon {
+  color: var(--muted-color);
+  flex: 0 0 auto;
+}
+
+.MarginaliaPage-bookmarkText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+
+.MarginaliaPage-more {
+  text-align: center;
+  margin: 10px 0 20px;
+}
+
+// The red stays legible on both grounds; see .Marginalia-remove above.
+.MarginaliaPage .Marginalia-remove.Button {
+  color: #e35d6a;
+}

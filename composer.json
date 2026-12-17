@@ -1,12 +1,14 @@
 {
     "name": "ernestdefoe/marginalia",
-    "description": "Marginalia — highlight a passage in a post. Keep it to yourself with a note, or mark it publicly: the sentences people keep marking glow.",
+    "description": "Marginalia — highlight passages in posts and Syllabus lessons in colour, keep private notes, bookmark posts and lessons, and find it all again on your own highlights page. Public marks glow where readers agree.",
     "type": "flarum-extension",
     "keywords": [
         "flarum",
         "highlights",
         "annotations",
-        "notes"
+        "notes",
+        "bookmarks",
+        "syllabus"
     ],
     "license": "MIT",
     "authors": [
@@ -42,13 +44,18 @@
                 "color": "#fff"
             },
             "optional-dependencies": [
-                "ernestdefoe/verbatim"
+                "ernestdefoe/syllabus",
+                "ernestdefoe/verbatim",
+                "flarum/gdpr"
             ]
         }
     },
     "require-dev": {
         "flarum/phpstan": "^2.0",
-        "flarum/testing": "^2.0"
+        "flarum/testing": "^2.0",
+        "ernestdefoe/flarum-dev-kit": "^1.0",
+        "ernestdefoe/syllabus": "^1.7",
+        "flarum/gdpr": "^2.0"
     },
     "scripts": {
         "test": [
@@ -67,6 +74,14 @@
     "minimum-stability": "beta",
     "prefer-stable": true,
     "suggest": {
-        "ernestdefoe/verbatim": "Highlights skip the markers Verbatim adds to quoted passages."
-    }
+        "ernestdefoe/syllabus": "Highlight, annotate and bookmark course lessons as well as posts.",
+        "ernestdefoe/verbatim": "Highlights skip the markers Verbatim adds to quoted passages.",
+        "flarum/gdpr": "Members' highlights, notes and bookmarks join their data export, and are erased with their account."
+    },
+    "repositories": [
+        {
+            "type": "composer",
+            "url": "https://git.ernestdefoe.online/api/packages/ernestdefoe/composer"
+        }
+    ]
 }
