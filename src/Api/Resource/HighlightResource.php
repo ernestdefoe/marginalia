@@ -265,6 +265,7 @@ class HighlightResource extends AbstractDatabaseResource
 
     private function publicAllowed(): bool
     {
-        return (bool) $this->settings->get('ernestdefoe-marginalia.public_marks', true);
+        // The default (on) is registered in extend.php.
+        return (bool) $this->settings->get('ernestdefoe-marginalia.public_marks');
     }
 }

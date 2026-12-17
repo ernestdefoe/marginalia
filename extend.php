@@ -65,6 +65,9 @@ return [
     new Extend\ApiResource(HighlightResource::class),
     new Extend\ApiResource(BookmarkResource::class),
 
+    // A file download (Markdown or JSON attachment), which has no JSON:API
+    // shape; it lists the signed-in reader's own rows and takes no user id,
+    // so nobody can export anybody else's highlights (see README, Export).
     (new Extend\Routes('api'))
         ->get('/marginalia/export', 'marginalia.export', ExportController::class),
 
