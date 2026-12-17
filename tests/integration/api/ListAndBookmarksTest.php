@@ -130,6 +130,7 @@ class ListAndBookmarksTest extends TestCase
         $this->assertSame('blue', $this->body($ok)['data']['attributes']['color']);
         $this->assertSame('post', $this->body($ok)['data']['attributes']['source']);
         $this->assertSame(1, $this->body($ok)['data']['attributes']['sourceId']);
+        $this->assertNotNull($this->body($ok)['data']['attributes']['createdAt'], 'a new mark is dated');
 
         $this->assertSame(422, $make(['color' => 'chartreuse'])->getStatusCode());
     }

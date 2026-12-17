@@ -17,6 +17,8 @@ import type { Subject } from '../subject';
 interface At {
   top: number;
   left: number;
+  /** The top of the selection, in page coordinates: where to go when below does not fit. */
+  above?: number;
 }
 
 interface LayerState {
@@ -109,6 +111,16 @@ export default class Layer extends Component {
     const left = parseFloat(float.style.left || '0');
 
     if (left > max) float.style.left = `${Math.max(window.scrollX + 8, max)}px`;
+
+    // Below the words unless that runs past the bottom of the screen (a
+    // phone's keyboard, a cookie bar, the last line of a post): then above.
+    const above = state.at?.above;
+    const bottom = float.getBoundingClientRect().bottom;
+    const room = (window.visualViewport?.height ?? window.innerHeight) - 8;
+
+    if (above !== undefined && bottom > room && above - float.offsetHeight - 8 > window.scrollY) {
+      float.style.top = `${above - float.offsetHeight - 8}px`;
+    }
   }
 
   toolbar() {

@@ -59,7 +59,8 @@ class BookmarkResource extends AbstractDatabaseResource
                 ->query(function ($query, ?Pagination $pagination, Context $context, array $filters) {
                     /** @var Builder<Bookmark> $query */
                     $this->listing->filter($query, $filters, $context->getActor(), withText: false);
-                    $query->orderByDesc('created_at')->orderByDesc('id');
+                    // Newest first by id: marks made before 1.1 have no date.
+                    $query->orderByDesc('id');
 
                     if ($pagination && method_exists($pagination, 'apply')) {
                         $pagination->apply($query);

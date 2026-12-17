@@ -41,6 +41,12 @@ class Highlight extends AbstractModel
 
     protected $table = 'marginalia_highlights';
 
+    /**
+     * 🚨 On: Flarum's AbstractModel turns timestamps off, so until 1.1 every
+     * mark was saved with no date at all.
+     */
+    public $timestamps = true;
+
     protected $casts = [
         'is_public' => 'bool',
         'start' => 'int',

@@ -261,7 +261,7 @@ export default class HighlightsPage extends UserPage<IUserPageAttrs> {
         ) : null}
 
         <footer className="MarginaliaPage-meta">
-          <span className="MarginaliaPage-when">{humanTime(h.createdAt()!)}</span>
+          {h.createdAt() ? <span className="MarginaliaPage-when">{humanTime(h.createdAt()!)}</span> : null}
           {h.isPublic() ? <span className="MarginaliaPage-public">{t('public')}</span> : null}
           {label?.number ? <span className="MarginaliaPage-number">#{label.number}</span> : null}
           <span className="MarginaliaPage-actions">
@@ -307,7 +307,7 @@ export default class HighlightsPage extends UserPage<IUserPageAttrs> {
                 <span className="MarginaliaPage-context">
                   {label?.context ? label.context + ' · ' : ''}
                   {label?.number ? '#' + label.number + ' · ' : ''}
-                  {humanTime(b.createdAt()!)}
+                  {b.createdAt() ? humanTime(b.createdAt()!) : null}
                 </span>
               </div>
               <Button

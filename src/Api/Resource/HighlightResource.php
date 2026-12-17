@@ -77,7 +77,8 @@ class HighlightResource extends AbstractDatabaseResource
                     /** @var Builder<Highlight> $query */
                     $this->listing->own($query, $context->getActor(), 'marginalia_highlights');
                     $this->listing->filter($query, $filters, $context->getActor(), withText: true);
-                    $query->orderByDesc('created_at')->orderByDesc('id');
+                    // Newest first by id: marks made before 1.1 have no date.
+                    $query->orderByDesc('id');
 
                     if ($pagination && method_exists($pagination, 'apply')) {
                         $pagination->apply($query);

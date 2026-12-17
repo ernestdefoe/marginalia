@@ -178,7 +178,8 @@
 }
 
 .marginalia-colors(@name) {
-  .Marginalia-mark[data-marginalia-color='@{name}'] {
+  // Doubled class: beats the (0,3,0) dotted rule for a private mark above.
+  .Marginalia-mark.Marginalia-mark[data-marginalia-color='@{name}'] {
     background: ~"color-mix(in srgb, var(--marginalia-@{name}) var(--marginalia-mix), transparent)";
     border-bottom: 0;
   }

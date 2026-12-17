@@ -62,7 +62,7 @@ app.initializers.add('ernestdefoe-marginalia', () => {
     if (!bookmarkOf(postSubject(this.attrs.post))) return;
 
     items.add(
-      'marginaliaBookmark',
+      'marginaliaBookmarked',
       <span className="Marginalia-bookmarked" title={app.translator.trans('ernestdefoe-marginalia.forum.bookmark.on') as string}>
         <i className="fas fa-bookmark" aria-hidden="true" />
         <span className="visually-hidden">{app.translator.trans('ernestdefoe-marginalia.forum.bookmark.on')}</span>
@@ -289,9 +289,10 @@ function target(e: Event): Element | null {
  * selection handles and the system's own Copy/Look Up bar take the space just
  * around the words.
  */
-function anchorRect(rect: DOMRect, touch: boolean): { top: number; left: number } {
+function anchorRect(rect: DOMRect, touch: boolean): { top: number; left: number; above: number } {
   return {
     top: rect.bottom + window.scrollY + (touch ? 28 : 8),
     left: Math.max(8, rect.left + window.scrollX),
+    above: rect.top + window.scrollY - (touch ? 20 : 0),
   };
 }
