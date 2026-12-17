@@ -1,7 +1,7 @@
 # Marginalia
 
 Highlight a passage in a **Flarum 2** post or a **Syllabus** lesson, in one of
-five colours, with a private note. Bookmark posts and lessons. Find all of it
+five colors, with a private note. Bookmark posts and lessons. Find all of it
 again on your own **My highlights** page: searchable, grouped by where it is,
 with a link straight back to the passage. Or mark a passage publicly, and the
 sentences people keep marking start to glow.
@@ -27,11 +27,11 @@ read, change your mind about it being public, or take it back:
 
 ![The mark popup](screenshots/popup.png)
 
-## Colours, notes and bookmarks
+## Colors, notes and bookmarks
 
-The toolbar offers five colours. Click one and the passage is highlighted
+The toolbar offers five colors. Click one and the passage is highlighted
 privately in it; **Note** does the same and opens the note at once. Click a
-highlight to change its colour, write or edit its note, or remove it.
+highlight to change its color, write or edit its note, or remove it.
 
 **Bookmark** a post from its **⋯** menu, or a lesson from its header. A
 bookmarked post shows a small bookmark next to its date.
@@ -43,7 +43,7 @@ lists everything you highlighted, newest first and grouped by discussion or
 lesson:
 
 - search the passages and your notes (any language, any case);
-- filter by colour, by where (posts or lessons) and to those with notes;
+- filter by color, by where (posts or lessons) and to those with notes;
 - edit a note or remove a highlight in place;
 - **Go to it** opens the post or lesson, scrolls to the passage and makes it
   pulse once. If the passage has since been edited away, you are told so,
@@ -73,11 +73,11 @@ its highlights and bookmark together. Without Syllabus none of this is loaded.
   a mark says *where somebody looked*. It never publishes what they wrote about
   it — which is also what keeps this feature out of the moderation queue that a
   second public text channel would land it in.
-- **Colours and bookmarks are private too**: a highlight's colour is sent to
+- **Colors and bookmarks are private too**: a highlight's color is sent to
   its author only, and bookmarks are never serialised to anyone else.
 - With **flarum/gdpr**, highlights, notes and bookmarks are in the member's
   data export. Erasing deletes them; anonymising keeps public highlights in
-  the heat without their notes or colours and deletes everything private.
+  the heat without their notes or colors and deletes everything private.
 - Both are enforced on the server twice over: the model scope decides what can
   be queried at all, and the post relationship decides what is serialised.
   `note` is serialised for its author alone.
