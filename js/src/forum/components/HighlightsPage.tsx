@@ -5,6 +5,7 @@ import Link from 'flarum/common/components/Link';
 import LoadingIndicator from 'flarum/common/components/LoadingIndicator';
 import Dropdown from 'flarum/common/components/Dropdown';
 import Placeholder from 'flarum/common/components/Placeholder';
+import Select from 'flarum/common/components/Select';
 import humanTime from 'flarum/common/helpers/humanTime';
 import extractText from 'flarum/common/utils/extractText';
 import RequestError from 'flarum/common/utils/RequestError';
@@ -126,17 +127,14 @@ export default class HighlightsPage extends UserPage<IUserPageAttrs> {
         {this.colorFilter()}
 
         {sources.length > 1 ? (
-          <select
-            className="FormControl MarginaliaPage-source"
+          <Select
+            className="MarginaliaPage-source"
+            wrapperAttrs={{ className: 'MarginaliaPage-sourceWrap' }}
             aria-label={extractText(t('source'))}
             value={this.filters.source}
-            onchange={(e: Event) => this.setFilter('source', (e.target as HTMLSelectElement).value)}
-          >
-            <option value="">{t('sources.all')}</option>
-            {sources.map((name) => (
-              <option value={name}>{this.sourceName(name)}</option>
-            ))}
-          </select>
+            options={this.sourceOptions(sources)}
+            onchange={(value: string) => this.setFilter('source', value)}
+          />
         ) : null}
 
         <label className="checkbox MarginaliaPage-notes">
@@ -294,6 +292,7 @@ export default class HighlightsPage extends UserPage<IUserPageAttrs> {
       </div>
     ) : h.note() ? (
       <p className="MarginaliaPage-note" dir="auto">
+        <i className="icon fas fa-note-sticky" aria-hidden="true" />
         {h.note()}
       </p>
     ) : null;
@@ -375,6 +374,15 @@ export default class HighlightsPage extends UserPage<IUserPageAttrs> {
         {label.title}
       </Link>
     );
+  }
+
+  /** Keyed by source name, never by a number (JS would sort numeric keys first). */
+  sourceOptions(sources: string[]): Record<string, string> {
+    const options: Record<string, string> = { '': extractText(t('sources.all')) };
+
+    sources.forEach((name) => (options[name] = this.sourceName(name)));
+
+    return options;
   }
 
   sourceName(name: string): string {

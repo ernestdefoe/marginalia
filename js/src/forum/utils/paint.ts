@@ -1,7 +1,7 @@
 import app from 'flarum/forum/app';
 
 import { locate, plainText, rangeFor } from './anchor';
-import { highlightsFor } from '../state';
+import { highlightsFor, versionOf } from '../state';
 import { isMine } from './mine';
 import { bodyOf, type Subject } from '../subject';
 import type Highlight from '../models/Highlight';
@@ -44,9 +44,17 @@ export function paint(element: HTMLElement, subject: Subject): void {
   element.dataset.marginaliaSource = subject.source;
   element.dataset.marginaliaId = subject.id;
 
-  unpaint(body);
-
+  // 🚨 Only when something changed. A lesson page redraws on every global
+  // redraw, and re-wrapping its text each time replaced the very text nodes
+  // a reader was selecting, on a phone mid long-press. Mithril replacing the
+  // body (an edit, another lesson) changes its first child, so that repaints.
+  const version = versionOf(subject);
+  const last = painted.get(body);
   const highlights = highlightsFor(subject);
+
+  if (last && last.version === version && last.first === body.firstChild && !isPending(highlights)) return;
+
+  unpaint(body);
 
   if (highlights.length) {
     const text = plainText(body);
@@ -60,7 +68,14 @@ export function paint(element: HTMLElement, subject: Subject): void {
       .forEach((segment) => wrap(body, segment));
   }
 
+  painted.set(body, { version, first: body.firstChild });
   flashPending(body, highlights);
+}
+
+const painted = new WeakMap<HTMLElement, { version: string; first: Node | null }>();
+
+function isPending(highlights: Highlight[]): boolean {
+  return !!pending && highlights.some((h) => String(h.id()) === pending);
 }
 
 /**
@@ -75,9 +90,10 @@ export function flashOnArrival(id: string): void {
 }
 
 function flashPending(body: HTMLElement, highlights: Highlight[]): void {
-  if (!pending || !highlights.some((h) => String(h.id()) === pending)) return;
-
   const id = pending;
+
+  if (!id || !isPending(highlights)) return;
+
   pending = null;
 
   // Let core finish scrolling to the post first; then the passage.

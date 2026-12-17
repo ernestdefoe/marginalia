@@ -350,9 +350,9 @@
     min-width: 0;
   }
 
-  .MarginaliaPage-source {
-    width: auto;
+  .MarginaliaPage-sourceWrap {
     max-width: 100%;
+    min-width: 0;
   }
 
   .MarginaliaPage-notes {
@@ -441,10 +441,7 @@ html:not(#x-hi) .MarginaliaPage .MarginaliaPage-title {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 
-  &::before {
-    content: '\f249';
-    font-family: 'Font Awesome 6 Free', 'Font Awesome 5 Free';
-    font-weight: 900;
+  .icon {
     color: var(--muted-color);
     margin-inline-end: 6px;
   }

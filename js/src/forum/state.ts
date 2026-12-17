@@ -22,6 +22,22 @@ const removed = new Set<string>(); // highlight id
 const fetched = new Map<string, Highlight[]>(); // non-post subject key -> Highlight[]
 const loading = new Set<string>();
 const bookmarks = new Map<string, Bookmark | null>(); // subject key -> the reader's bookmark (local truth)
+const versions = new Map<string, number>(); // subject key -> bumped whenever its marks change
+
+/**
+ * Changes whenever a subject's marks could look different: a mark made,
+ * removed or edited here, its marks arriving, or (for a post) core
+ * refreshing it. paint() skips a body whose version it has already drawn.
+ */
+export function versionOf(subject: Subject): string {
+  return `${versions.get(keyOf(subject)) || 0}|${subject.post?.freshness?.getTime?.() ?? ''}`;
+}
+
+function bump(subject: Subject): void {
+  const key = keyOf(subject);
+
+  versions.set(key, (versions.get(key) || 0) + 1);
+}
 
 function relationship(post: Post): Highlight[] {
   return (post.marginaliaHighlights() || []).filter((highlight): highlight is Highlight => !!highlight);
@@ -61,6 +77,7 @@ export function load(subject: Subject): void {
     .find<Highlight[]>('marginalia-highlights', { filter: { source: subject.source, sourceId: subject.id }, page: { limit: 200, total: 0 } })
     .then((results) => {
       fetched.set(key, [...results]);
+      bump(subject);
 
       const bookmarked = (results.payload as { meta?: { marginaliaBookmarked?: boolean | null } }).meta?.marginaliaBookmarked;
 
@@ -111,6 +128,8 @@ export function forget(subject: Subject, highlight: Highlight): void {
  * its old DOM and the change shows only after a reload.
  */
 export function repaint(subject: Subject): void {
+  bump(subject);
+
   if (subject.post) subject.post.freshness = new Date();
 
   m.redraw();
