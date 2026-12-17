@@ -4,12 +4,12 @@ namespace ErnestDefoe\Marginalia\Api\Controller;
 
 use ErnestDefoe\Marginalia\Export;
 use Flarum\Http\RequestUtil;
+use Flarum\Locale\TranslatorInterface;
 use Laminas\Diactoros\Response;
 use Laminas\Diactoros\Response\JsonResponse;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
-use Flarum\Locale\TranslatorInterface;
 
 /**
  * GET /api/marginalia/export?format=markdown|json — the reader's own

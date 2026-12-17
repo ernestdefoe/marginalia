@@ -39,4 +39,3 @@ return Migration::createTableIfNotExists('marginalia_highlights', function (Blue
     $table->foreign('post_id')->references('id')->on('posts')->cascadeOnDelete();
     $table->foreign('user_id')->references('id')->on('users')->cascadeOnDelete();
 });
-

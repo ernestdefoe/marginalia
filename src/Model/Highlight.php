@@ -57,7 +57,6 @@ class Highlight extends AbstractModel
         'updated_at' => 'datetime',
     ];
 
-
     public function post(): BelongsTo
     {
         return $this->belongsTo(Post::class, 'post_id');

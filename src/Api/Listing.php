@@ -4,8 +4,8 @@ namespace ErnestDefoe\Marginalia\Api;
 
 use ErnestDefoe\Marginalia\Model\Highlight;
 use Flarum\User\User;
-use Illuminate\Support\Collection;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 
 /**
  * The shared part of listing a reader's own highlights and bookmarks.
