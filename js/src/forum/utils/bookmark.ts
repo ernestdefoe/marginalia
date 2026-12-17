@@ -3,14 +3,31 @@ import RequestError from 'flarum/common/utils/RequestError';
 
 import type Bookmark from '../models/Bookmark';
 import { bookmarkOf, setBookmark } from '../state';
-import type { Subject } from '../subject';
+import { keyOf, type Subject } from '../subject';
 
 /**
  * Keep or drop a post or lesson. The state flips at once and is put back if
  * the server says no, so the button never waits on the network to answer a
  * tap.
  */
+const busy = new Set<string>();
+
 export async function toggleBookmark(subject: Subject): Promise<void> {
+  // A second tap while the first is on its way would undo it.
+  const key = keyOf(subject);
+
+  if (busy.has(key)) return;
+
+  busy.add(key);
+
+  try {
+    await flip(subject);
+  } finally {
+    busy.delete(key);
+  }
+}
+
+async function flip(subject: Subject): Promise<void> {
   const current = bookmarkOf(subject);
 
   try {

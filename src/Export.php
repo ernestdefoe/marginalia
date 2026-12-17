@@ -6,7 +6,6 @@ use ErnestDefoe\Marginalia\Model\Bookmark;
 use ErnestDefoe\Marginalia\Model\Highlight;
 use ErnestDefoe\Marginalia\Source\Sources;
 use Flarum\User\User;
-use Illuminate\Support\Collection;
 
 /**
  * One reader's highlights, notes and bookmarks, as data: for the export
@@ -15,20 +14,27 @@ use Illuminate\Support\Collection;
  */
 class Export
 {
+    /**
+     * At most this many of a reader's newest highlights, and as many
+     * bookmarks, go into one download: the export is built inside a web
+     * request, so it is bounded. A longer history says so in the file.
+     */
+    public const CAP = 10000;
+
     public function __construct(private Sources $sources)
     {
     }
 
     /**
-     * @return array{highlights: list<array<string, mixed>>, bookmarks: list<array<string, mixed>>}
+     * @return array{highlights: list<array<string, mixed>>, bookmarks: list<array<string, mixed>>, truncated: bool}
      */
     public function rows(User $user): array
     {
         $highlights = [];
         $bookmarks = [];
 
-        Highlight::query()->where('user_id', $user->id)->chunkById(500, function (Collection $chunk) use ($user, &$highlights) {
-            foreach ($this->sources->label($chunk, $user) as $h) {
+        Highlight::query()->where('user_id', $user->id)->lazyByIdDesc(500)->take(self::CAP)->chunk(500)->each(function ($chunk) use ($user, &$highlights) {
+            foreach ($this->sources->label($chunk->values()->all(), $user) as $h) {
                 /** @var Highlight $h */
                 $highlights[] = [
                     'source' => $h->source,
@@ -44,8 +50,8 @@ class Export
             }
         });
 
-        Bookmark::query()->where('user_id', $user->id)->chunkById(500, function (Collection $chunk) use ($user, &$bookmarks) {
-            foreach ($this->sources->label($chunk, $user) as $b) {
+        Bookmark::query()->where('user_id', $user->id)->lazyByIdDesc(500)->take(self::CAP)->chunk(500)->each(function ($chunk) use ($user, &$bookmarks) {
+            foreach ($this->sources->label($chunk->values()->all(), $user) as $b) {
                 /** @var Bookmark $b */
                 $bookmarks[] = [
                     'source' => $b->source,
@@ -56,18 +62,26 @@ class Export
             }
         });
 
-        return ['highlights' => $highlights, 'bookmarks' => $bookmarks];
+        $truncated = count($highlights) >= self::CAP
+            && Highlight::query()->where('user_id', $user->id)->count() > self::CAP;
+
+        return ['highlights' => $highlights, 'bookmarks' => $bookmarks, 'truncated' => $truncated];
     }
 
     /**
      * The same, as a Markdown document: grouped by where each passage is,
      * quotes as block quotes, notes beneath them.
      *
-     * @param array{highlights: list<array<string, mixed>>, bookmarks: list<array<string, mixed>>} $rows
+     * @param array{highlights: list<array<string, mixed>>, bookmarks: list<array<string, mixed>>, truncated: bool} $rows
      */
-    public function markdown(array $rows, string $title, string $bookmarksHeading, string $unavailable): string
+    public function markdown(array $rows, string $title, string $bookmarksHeading, string $unavailable, string $truncated): string
     {
         $out = ['# '.$title, ''];
+
+        if ($rows['truncated']) {
+            $out[] = '*'.$truncated.'*';
+            $out[] = '';
+        }
         $groups = [];
 
         foreach ($rows['highlights'] as $row) {

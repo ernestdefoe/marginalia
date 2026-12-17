@@ -21,6 +21,9 @@ return Migration::createTableIfNotExists('marginalia_bookmarks', function (Bluep
 
     // One bookmark per reader per thing; names left to Laravel (prefixed).
     $table->unique(['user_id', 'source', 'source_id']);
+    // Deleting a post finds its bookmarks by this (PostgreSQL and SQLite do
+    // not index a foreign key on their own).
+    $table->index('post_id');
 
     $table->foreign('user_id')->references('id')->on('users')->cascadeOnDelete();
     $table->foreign('post_id')->references('id')->on('posts')->cascadeOnDelete();

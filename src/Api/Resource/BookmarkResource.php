@@ -11,6 +11,7 @@ use Flarum\Api\Endpoint;
 use Flarum\Api\Resource\AbstractDatabaseResource;
 use Flarum\Api\Schema;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Tobyz\JsonApiServer\Context as BaseContext;
 use Tobyz\JsonApiServer\Exception\BadRequestException;
 use Tobyz\JsonApiServer\Pagination\Pagination;
@@ -51,7 +52,8 @@ class BookmarkResource extends AbstractDatabaseResource
                 ->can('marginalia.highlight'),
 
             Endpoint\Delete::make()
-                ->authenticated(),
+                ->authenticated()
+                ->can('delete'),
 
             Endpoint\Index::make()
                 ->authenticated()
@@ -59,7 +61,6 @@ class BookmarkResource extends AbstractDatabaseResource
                 ->query(function ($query, ?Pagination $pagination, Context $context, array $filters) {
                     /** @var Builder<Bookmark> $query */
                     $this->listing->filter($query, $filters, $context->getActor(), withText: false);
-                    // Newest first by id: marks made before 1.1 have no date.
                     $query->orderByDesc('id');
 
                     if ($pagination && method_exists($pagination, 'apply')) {
@@ -124,5 +125,24 @@ class BookmarkResource extends AbstractDatabaseResource
         $model->created_at = Carbon::now();
 
         return $model;
+    }
+
+    /**
+     * Two taps that cross on the wire both pass the check in creating(); the
+     * second one meets the unique index. Not an error: it gets the row the
+     * first one made.
+     */
+    public function create(object $model, BaseContext $context): object
+    {
+        /** @var Bookmark $model */
+        try {
+            return parent::create($model, $context);
+        } catch (UniqueConstraintViolationException) {
+            return Bookmark::query()
+                ->where('user_id', $model->user_id)
+                ->where('source', $model->source)
+                ->where('source_id', $model->source_id)
+                ->firstOrFail();
+        }
     }
 }

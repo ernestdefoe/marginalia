@@ -84,6 +84,7 @@ ernestdefoe-marginalia:
       title: My highlights
       bookmarks: Bookmarks
       unavailable: No longer available
+      truncated: "This file holds your newest {count} highlights."
     gdpr:
       export: Your highlights, notes and bookmarks.
       anonymize: Your private highlights, notes and bookmarks are deleted. Public highlights stay, without their notes or colors.

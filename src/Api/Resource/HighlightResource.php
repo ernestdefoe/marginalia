@@ -14,7 +14,7 @@ use Flarum\Foundation\ValidationException;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Flarum\Locale\TranslatorInterface;
 use Tobyz\JsonApiServer\Context as BaseContext;
 use Tobyz\JsonApiServer\Exception\BadRequestException;
 use Tobyz\JsonApiServer\Pagination\Pagination;
@@ -66,74 +66,119 @@ class HighlightResource extends AbstractDatabaseResource
                 ->authenticated()
                 ->can('delete'),
 
-            // 🚨 The reader's OWN marks and nobody else's: the "My highlights"
-            // page, and a lesson's marks when it is opened. Post marks still
-            // travel with their post (Api\PostResourceFields); this is never
-            // how a post stream gets them.
-            Endpoint\Index::make()
-                ->authenticated()
-                ->paginate(30, 200)
-                ->query(function ($query, ?Pagination $pagination, Context $context, array $filters) {
-                    /** @var Builder<Highlight> $query */
-                    $this->listing->own($query, $context->getActor(), 'marginalia_highlights');
-                    $this->listing->filter($query, $filters, $context->getActor(), withText: true);
-                    // Newest first by id: marks made before 1.1 have no date.
-                    $query->orderByDesc('id');
-
-                    if ($pagination && method_exists($pagination, 'apply')) {
-                        $pagination->apply($query);
-                    }
-
-                    return $context->withQuery($query);
-                })
-                ->after(fn (Context $context, iterable $models) => $this->sources->label($models, $context->getActor()))
-                ->meta([
-                    // Opening one lesson asks for its marks; whether the reader
-                    // bookmarked it rides along, so the page makes one request.
-                    Attribute::make('marginaliaBookmarked')
-                        ->get(function (Context $context) {
-                            $filter = (array) $context->queryParam('filter', []);
-
-                            if (! isset($filter['source'], $filter['sourceId'])) {
-                                return null;
-                            }
-
-                            return Bookmark::query()
-                                ->where('user_id', $context->getActor()->id)
-                                ->where('source', (string) $filter['source'])
-                                ->where('source_id', (int) $filter['sourceId'])
-                                ->exists();
-                        }),
-                ]),
+            $this->ownList(),
         ];
+    }
+
+    /**
+     * 🚨 The reader's OWN marks and nobody else's: the "My highlights" page,
+     * and a lesson's marks when it is opened. Post marks still travel with
+     * their post (Api\PostResourceFields); this is never how a post stream
+     * gets them.
+     */
+    private function ownList(): Endpoint\Index
+    {
+        return Endpoint\Index::make()
+            ->authenticated()
+            ->paginate(30, 200)
+            ->query(function ($query, ?Pagination $pagination, Context $context, array $filters) {
+                /** @var Builder<Highlight> $query */
+                $this->listing->own($query, $context->getActor(), 'marginalia_highlights');
+                $this->listing->filter($query, $filters, $context->getActor(), withText: true);
+                // Newest first by id: marks made before 1.1 have no date.
+                $query->orderByDesc('id');
+
+                if ($pagination && method_exists($pagination, 'apply')) {
+                    $pagination->apply($query);
+                }
+
+                return $context->withQuery($query);
+            })
+            ->after(fn (Context $context, iterable $models) => $this->sources->label($models, $context->getActor()))
+            // Opening one lesson asks for its marks; whether the reader
+            // bookmarked it rides along, so the page makes one request.
+            ->meta([
+                Attribute::make('marginaliaBookmarked')->get(fn (Context $context) => $this->bookmarked($context)),
+            ]);
+    }
+
+    private function bookmarked(Context $context): ?bool
+    {
+        $filter = (array) $context->queryParam('filter', []);
+
+        if (! isset($filter['source'], $filter['sourceId'])) {
+            return null;
+        }
+
+        return Bookmark::query()
+            ->where('user_id', $context->getActor()->id)
+            ->where('source', (string) $filter['source'])
+            ->where('source_id', (int) $filter['sourceId'])
+            ->exists();
     }
 
     public function fields(): array
     {
-        $owner = fn (Highlight $h, Context $context) => $context->getActor()->id === $h->user_id;
-
         return [
             Schema\Boolean::make('isPublic')
                 ->property('is_public')
-                ->writable()
-                ->default(true),
+                ->writable(),
 
-            // 🚨 Readable by its author and by nobody else, whether or not the
-            // MARK is public. Publishing a mark says where somebody looked; it
-            // never publishes what they wrote about it.
+            ...$this->ownerFields(),
+            ...$this->sourceFields(),
+            ...$this->anchorFields(),
+
+            Schema\DateTime::make('createdAt')
+                ->property('created_at'),
+
+            Schema\Relationship\ToOne::make('user')
+                ->type('users')
+                ->includable(),
+
+            Schema\Relationship\ToOne::make('post')
+                ->type('posts')
+                ->nullable()
+                ->writableOnCreate(),
+        ];
+    }
+
+    /**
+     * 🚨 Readable by its author and by nobody else, whether or not the MARK
+     * is public. Publishing a mark says where somebody looked; it never
+     * publishes what they wrote about it, or how they colour-coded it.
+     */
+    private function ownerFields(): array
+    {
+        $owner = fn (Highlight $h, Context $context) => $context->getActor()->id === $h->user_id;
+
+        return [
             Schema\Str::make('note')
                 ->nullable()
                 ->writable()
                 ->visible($owner)
                 ->maxLength(2000),
 
-            // The reader's own colour coding: theirs alone, like the note.
             Schema\Str::make('color')
                 ->nullable()
                 ->writable()
                 ->visible($owner)
                 ->in(Highlight::COLORS),
 
+            Schema\DateTime::make('updatedAt')
+                ->property('updated_at')
+                ->visible($owner),
+
+            // Title and route of where the mark is, for the reader's own list.
+            Schema\Arr::make('sourceLabel')
+                ->visible(fn (Highlight $h, Context $context) => $h->marginaliaLabel !== null && $owner($h, $context))
+                ->get(fn (Highlight $h) => $h->marginaliaLabel),
+        ];
+    }
+
+    /** What the mark is on: set once, when it is made. */
+    private function sourceFields(): array
+    {
+        return [
             Schema\Str::make('source')
                 ->writableOnCreate()
                 ->default('post')
@@ -145,29 +190,6 @@ class HighlightResource extends AbstractDatabaseResource
                 ->nullable()
                 ->writableOnCreate()
                 ->min(1),
-
-            // Title and route of where the mark is, for the reader's own list.
-            Schema\Arr::make('sourceLabel')
-                ->visible(fn (Highlight $h, Context $context) => $h->marginaliaLabel !== null && $owner($h, $context))
-                ->get(fn (Highlight $h) => $h->marginaliaLabel),
-
-            ...$this->anchorFields(),
-
-            Schema\DateTime::make('createdAt')
-                ->property('created_at'),
-
-            Schema\DateTime::make('updatedAt')
-                ->property('updated_at')
-                ->visible($owner),
-
-            Schema\Relationship\ToOne::make('user')
-                ->type('users')
-                ->includable(),
-
-            Schema\Relationship\ToOne::make('post')
-                ->type('posts')
-                ->nullable()
-                ->writableOnCreate(),
         ];
     }
 

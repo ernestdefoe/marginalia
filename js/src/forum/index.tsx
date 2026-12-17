@@ -44,7 +44,13 @@ export function paintElement(element: HTMLElement): void {
  */
 app.initializers.add('ernestdefoe-marginalia', () => {
   mountLayer();
+  extendPosts();
+  extendLessons();
+  extendProfile();
+});
 
+/** Marks painted on every comment post; bookmarks in its menu and header. */
+function extendPosts(): void {
   extend('flarum/forum/components/CommentPost', ['oncreate', 'onupdate'], function (this: CommentPost, _: unknown, vnode: Mithril.VnodeDOM) {
     try {
       paint(vnode.dom as HTMLElement, postSubject(this.attrs.post));
@@ -83,11 +89,20 @@ app.initializers.add('ernestdefoe-marginalia', () => {
       </Button>
     );
   });
+}
 
-  extend('ext:ernestdefoe/syllabus/forum/pages/LessonPage', ['oncreate', 'onupdate'], function (this: any, _: unknown, ...args: unknown[]) {
-    lessonHook((args[0] as Mithril.VnodeDOM).dom as HTMLElement, this.lesson);
-  });
+function extendLessons(): void {
+  // Only with Syllabus enabled: its lesson page is the one place this reads
+  // another extension's markup.
+  if ('ernestdefoe-syllabus' in flarum.extensions) {
+    extend('ext:ernestdefoe/syllabus/forum/pages/LessonPage', ['oncreate', 'onupdate'], function (this: any, _: unknown, ...args: unknown[]) {
+      lessonHook((args[0] as Mithril.VnodeDOM).dom as HTMLElement, this.lesson);
+    });
+  }
+}
 
+/** "My highlights" on the reader's own profile and in the user menu. */
+function extendProfile(): void {
   extend(UserPage.prototype, 'navItems', function (this: UserPage, items: ItemList<Mithril.Children>) {
     const user = this.user;
 
@@ -115,7 +130,7 @@ app.initializers.add('ernestdefoe-marginalia', () => {
       90
     );
   });
-});
+}
 
 /**
  * A Syllabus lesson: stamped as a subject, its marks fetched once (members
@@ -165,10 +180,16 @@ function mountLayer(): void {
   document.body.appendChild(host);
   m.mount(host, Layer);
 
+  bindSelection();
+  bindMarks();
+}
+
+/**
+ * The toolbar follows the reader's selection, however it was made.
+ */
+function bindSelection(): void {
   let mouseDown = false;
   let pointer = 'mouse';
-  let timer: ReturnType<typeof setTimeout> | undefined;
-
   document.addEventListener(
     'pointerdown',
     (e) => {
@@ -194,6 +215,13 @@ function mountLayer(): void {
     setTimeout(() => onSelection(target(e)), 0);
   });
 
+  followSelectionChanges(
+    () => mouseDown,
+    () => pointer
+  );
+}
+
+function followSelectionChanges(mouseDown: () => boolean, pointer: () => string): void {
   /*
    * 🚨 Touch and keyboard selections never send a mouseup. A long-press on
    * iOS or Android, or shift+arrows, only changes the selection, so the bar
@@ -202,28 +230,30 @@ function mountLayer(): void {
    * bar's own button collapses the selection first, and dismissing then
    * would take the bar away from under the finger.
    */
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
   document.addEventListener('selectionchange', () => {
     clearTimeout(timer);
 
     timer = setTimeout(() => {
       const selection = window.getSelection();
 
-      if (mouseDown || !selection || selection.isCollapsed || selection.rangeCount === 0) return;
+      if (mouseDown() || !selection || selection.isCollapsed || selection.rangeCount === 0) return;
 
       const node = selection.getRangeAt(0).commonAncestorContainer;
 
-      onSelection(node instanceof Element ? node : node.parentElement, pointer !== 'mouse');
+      onSelection(node instanceof Element ? node : node.parentElement, pointer() !== 'mouse');
     }, 300);
   });
+}
 
+/** A click on a mark opens its card. */
+function bindMarks(): void {
   document.addEventListener('click', (e) => {
     const mark = target(e)?.closest<HTMLElement>('.Marginalia-mark');
+    const subject = mark ? subjectFor(mark) : null;
 
-    if (!mark) return;
-
-    const subject = subjectFor(mark);
-
-    if (!subject) return;
+    if (!mark || !subject) return;
 
     e.preventDefault();
     showPopup(subject, (mark.dataset.marginaliaIds || '').split(',').filter(Boolean), anchorRect(mark.getBoundingClientRect(), false));

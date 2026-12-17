@@ -3,7 +3,6 @@ import Component from 'flarum/common/Component';
 import Button from 'flarum/common/components/Button';
 import Link from 'flarum/common/components/Link';
 import LoadingIndicator from 'flarum/common/components/LoadingIndicator';
-import username from 'flarum/common/helpers/username';
 import RequestError from 'flarum/common/utils/RequestError';
 import type Mithril from 'mithril';
 
@@ -153,72 +152,71 @@ export default class Layer extends Component {
 
   popup() {
     const all = highlightsFor(state.subject).filter((h) => state.ids.includes(String(h.id())));
-    const publicOnes = all.filter((h) => h.isPublic());
-    const others = publicOnes.filter((h) => !isMine(h));
-    const mine = state.highlight;
-    const user = app.session.user;
+    const publicCount = all.filter((h) => h.isPublic()).length;
 
     return (
       <div className="Marginalia-card">
-        <div className="Marginalia-card-heat">
-          {publicOnes.length
-            ? t('popup.marked_by', {
-                count: publicOnes.length,
-                names: others
-                  .slice(0, 3)
-                  .map((h) => username(h.user() || null))
-                  .join(', '),
-              })
-            : t('popup.private_only')}
-        </div>
-
-        {mine ? (
-          <div className="Marginalia-card-note">
-            <div className="Marginalia-swatches Marginalia-swatches--card" role="radiogroup" aria-label={t('popup.color')}>
-              {COLORS.map((color) => (
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={mine.color() === color ? 'true' : 'false'}
-                  className={`Marginalia-swatch Marginalia-swatch--${color}` + (mine.color() === color ? ' is-active' : '')}
-                  aria-label={t('colors.' + color)}
-                  title={t('colors.' + color)}
-                  onclick={() => this.setColor(color)}
-                />
-              ))}
-            </div>
-            <textarea
-              className="FormControl"
-              rows={3}
-              dir="auto"
-              placeholder={t('popup.note_placeholder')}
-              value={state.note}
-              oninput={(e: InputEvent) => {
-                state.note = (e.target as HTMLTextAreaElement).value;
-              }}
-            />
-            <div className="Marginalia-card-actions">
-              <Button className="Button Button--primary Button--small" loading={state.busy} onclick={() => this.saveNote()}>
-                {t('popup.save')}
-              </Button>
-              {canMarkPublicly(state.subject) || mine.isPublic() ? (
-                <Button className="Button Button--link Button--small" onclick={() => this.toggleVisibility()}>
-                  {mine.isPublic() ? t('popup.make_private') : t('popup.make_public')}
-                </Button>
-              ) : null}
-              <Button className="Button Button--link Button--small Marginalia-remove" onclick={() => this.remove()}>
-                {t('popup.remove')}
-              </Button>
-            </div>
-            {user ? (
-              <Link className="Marginalia-card-all" href={app.route('user.marginalia', { username: user.slug() })} onclick={() => dismiss()}>
-                {t('popup.all')}
-              </Link>
-            ) : null}
-          </div>
-        ) : null}
+        <div className="Marginalia-card-heat">{publicCount ? t('popup.marked_by', { count: publicCount }) : t('popup.private_only')}</div>
+        {state.highlight ? this.ownCard(state.highlight) : null}
       </div>
     );
+  }
+
+  /** The reader's own mark: colour, note, visibility, remove. */
+  ownCard(mine: Highlight) {
+    return (
+      <div className="Marginalia-card-note">
+        <div className="Marginalia-swatches Marginalia-swatches--card" role="radiogroup" aria-label={t('popup.color')}>
+          {COLORS.map((color) => (
+            <button
+              type="button"
+              role="radio"
+              aria-checked={mine.color() === color ? 'true' : 'false'}
+              className={`Marginalia-swatch Marginalia-swatch--${color}` + (mine.color() === color ? ' is-active' : '')}
+              aria-label={t('colors.' + color)}
+              title={t('colors.' + color)}
+              onclick={() => this.setColor(color)}
+            />
+          ))}
+        </div>
+        <textarea
+          className="FormControl"
+          rows={3}
+          dir="auto"
+          placeholder={t('popup.note_placeholder')}
+          value={state.note}
+          oninput={(e: InputEvent) => {
+            state.note = (e.target as HTMLTextAreaElement).value;
+          }}
+        />
+        {this.cardActions(mine)}
+      </div>
+    );
+  }
+
+  cardActions(mine: Highlight) {
+    const user = app.session.user;
+
+    return [
+      <div className="Marginalia-card-actions">
+        <Button className="Button Button--primary Button--small" loading={state.busy} onclick={() => this.saveNote()}>
+          {t('popup.save')}
+        </Button>
+        {canMarkPublicly(state.subject) || mine.isPublic() ? (
+          <Button className="Button Button--link Button--small" onclick={() => this.toggleVisibility()}>
+            {mine.isPublic() ? t('popup.make_private') : t('popup.make_public')}
+          </Button>
+        ) : null}
+        <Button className="Button Button--link Button--small Marginalia-remove" onclick={() => this.remove()}>
+          {t('popup.remove')}
+        </Button>
+      </div>,
+      user ? (
+        <Link className="Marginalia-card-all" href={app.route('user.marginalia', { username: user.slug() })} onclick={() => dismiss()}>
+          {t('popup.all')}
+        </Link>
+      ) : null,
+    ];
   }
 
   async create(isPublic: boolean, color: Color | null, openNote = false): Promise<void> {

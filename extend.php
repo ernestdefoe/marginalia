@@ -5,6 +5,7 @@
  * publicly, with a colour and a note; bookmark posts and lessons.
  */
 
+use ErnestDefoe\Marginalia\Access\BookmarkPolicy;
 use ErnestDefoe\Marginalia\Access\HighlightPolicy;
 use ErnestDefoe\Marginalia\Api\Controller\ExportController;
 use ErnestDefoe\Marginalia\Api\ForumResourceFields;
@@ -13,6 +14,7 @@ use ErnestDefoe\Marginalia\Api\Resource\BookmarkResource;
 use ErnestDefoe\Marginalia\Api\Resource\HighlightResource;
 use ErnestDefoe\Marginalia\Extend\Source;
 use ErnestDefoe\Marginalia\Gdpr\MarginaliaData;
+use ErnestDefoe\Marginalia\Listener\ForgetLessons;
 use ErnestDefoe\Marginalia\MarginaliaServiceProvider;
 use ErnestDefoe\Marginalia\Model\Bookmark;
 use ErnestDefoe\Marginalia\Model\Highlight;
@@ -49,6 +51,11 @@ return [
     (new Extend\Conditional())
         ->whenExtensionEnabled('ernestdefoe-syllabus', fn () => [
             (new Source())->add(LessonSource::class),
+            // String event names: Syllabus's model classes are only named
+            // inside this closure, which runs only while Syllabus is on.
+            (new Extend\Event())
+                ->listen('eloquent.deleted: ErnestDefoe\\Syllabus\\Lesson', [ForgetLessons::class, 'lesson'])
+                ->listen('eloquent.deleting: ErnestDefoe\\Syllabus\\Course', [ForgetLessons::class, 'course']),
         ])
         ->whenExtensionEnabled('flarum-gdpr', fn () => [
             (new UserData())->addType(MarginaliaData::class),
@@ -77,8 +84,9 @@ return [
     (new Extend\ApiResource(Resource\PostResource::class))
         ->fields(PostResourceFields::class)
         ->endpoint(
-            [Endpoint\Index::class, Endpoint\Show::class, Endpoint\Create::class, Endpoint\Update::class],
-            fn (Endpoint\Index|Endpoint\Show|Endpoint\Create|Endpoint\Update $endpoint) => $endpoint
+            // Not Create: a new post has no marks or bookmarks to carry.
+            [Endpoint\Index::class, Endpoint\Show::class, Endpoint\Update::class],
+            fn (Endpoint\Index|Endpoint\Show|Endpoint\Update $endpoint) => $endpoint
                 ->addDefaultInclude(['marginaliaHighlights', 'marginaliaBookmarks'])
                 // 🚨 The include alone does NOT batch this. The highlights
                 // field has a custom getter (the privacy filter), which hides
@@ -110,5 +118,6 @@ return [
         ->fields(ForumResourceFields::class),
 
     (new Extend\Policy())
-        ->modelPolicy(Highlight::class, HighlightPolicy::class),
+        ->modelPolicy(Highlight::class, HighlightPolicy::class)
+        ->modelPolicy(Bookmark::class, BookmarkPolicy::class),
 ];

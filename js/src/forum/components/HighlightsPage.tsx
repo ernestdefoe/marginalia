@@ -83,36 +83,7 @@ export default class HighlightsPage extends UserPage<IUserPageAttrs> {
 
     return (
       <div className="MarginaliaPage">
-        <div className="MarginaliaPage-head">
-          <div className="MarginaliaPage-tabs" role="tablist">
-            {(['highlights', 'bookmarks'] as Tab[]).map((tab) => (
-              <Button
-                className={'Button Button--link MarginaliaPage-tab' + (this.tab === tab ? ' is-active' : '')}
-                role="tab"
-                aria-selected={this.tab === tab ? 'true' : 'false'}
-                onclick={() => this.switchTab(tab)}
-              >
-                {t('tabs.' + tab)}
-              </Button>
-            ))}
-          </div>
-          <Dropdown
-            className="MarginaliaPage-export"
-            buttonClassName="Button"
-            icon="fas fa-download"
-            label={t('export.button')}
-            accessibleToggleLabel={extractText(t('export.button'))}
-          >
-            <a className="Button Button--link hasIcon" href={app.forum.attribute('apiUrl') + '/marginalia/export?format=markdown'} download>
-              <i className="icon fab fa-markdown Button-icon" aria-hidden="true" />
-              <span className="Button-label">{t('export.markdown')}</span>
-            </a>
-            <a className="Button Button--link hasIcon" href={app.forum.attribute('apiUrl') + '/marginalia/export?format=json'} download>
-              <i className="icon fas fa-code Button-icon" aria-hidden="true" />
-              <span className="Button-label">{t('export.json')}</span>
-            </a>
-          </Dropdown>
-        </div>
+        {this.head()}
 
         {this.tab === 'highlights' ? this.highlightFilters() : null}
 
@@ -152,28 +123,7 @@ export default class HighlightsPage extends UserPage<IUserPageAttrs> {
           }}
         />
 
-        <div className="MarginaliaPage-colors" role="radiogroup" aria-label={extractText(t('color'))}>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={!this.filters.color ? 'true' : 'false'}
-            className={'MarginaliaPage-colorAll' + (!this.filters.color ? ' is-active' : '')}
-            onclick={() => this.setFilter('color', '')}
-          >
-            {t('all')}
-          </button>
-          {COLORS.map((color) => (
-            <button
-              type="button"
-              role="radio"
-              aria-checked={this.filters.color === color ? 'true' : 'false'}
-              aria-label={extractText(app.translator.trans('ernestdefoe-marginalia.forum.colors.' + color))}
-              title={extractText(app.translator.trans('ernestdefoe-marginalia.forum.colors.' + color))}
-              className={`Marginalia-swatch Marginalia-swatch--${color}` + (this.filters.color === color ? ' is-active' : '')}
-              onclick={() => this.setFilter('color', this.filters.color === color ? '' : color)}
-            />
-          ))}
-        </div>
+        {this.colorFilter()}
 
         {sources.length > 1 ? (
           <select
@@ -246,64 +196,141 @@ export default class HighlightsPage extends UserPage<IUserPageAttrs> {
           {h.quoted()}
         </blockquote>
 
-        {editing ? (
-          <div className="MarginaliaPage-edit">
-            <textarea
-              className="FormControl"
-              rows={3}
-              dir="auto"
-              aria-label={extractText(t('note'))}
-              value={this.draft}
-              oninput={(e: InputEvent) => (this.draft = (e.target as HTMLTextAreaElement).value)}
-            />
-            <div className="MarginaliaPage-editActions">
-              <Button className="Button Button--primary Button--small" loading={this.busy.has('note' + id)} onclick={() => this.saveNote(h)}>
-                {app.translator.trans('ernestdefoe-marginalia.forum.popup.save')}
-              </Button>
-              <Button className="Button Button--link Button--small" onclick={() => (this.editing = null)}>
-                {t('cancel')}
-              </Button>
-            </div>
-          </div>
-        ) : h.note() ? (
-          <p className="MarginaliaPage-note" dir="auto">
-            {h.note()}
-          </p>
-        ) : null}
+        {this.noteBlock(h, editing)}
 
         <footer className="MarginaliaPage-meta">
           {h.createdAt() ? <span className="MarginaliaPage-when">{humanTime(h.createdAt()!)}</span> : null}
           {h.isPublic() ? <span className="MarginaliaPage-public">{t('public')}</span> : null}
           {label?.number ? <span className="MarginaliaPage-number">#{label.number}</span> : null}
-          <span className="MarginaliaPage-actions">
-            {label ? (
-              <Button className="Button Button--link Button--small" icon="fas fa-arrow-right" onclick={() => this.jump(h, label)}>
-                {t('jump')}
-              </Button>
-            ) : null}
-            {!editing ? (
-              <Button
-                className="Button Button--link Button--small"
-                icon="fas fa-pen"
-                onclick={() => {
-                  this.editing = id;
-                  this.draft = h.note() || '';
-                }}
-              >
-                {h.note() ? t('edit_note') : t('add_note')}
-              </Button>
-            ) : null}
-            <Button
-              className="Button Button--link Button--small Marginalia-remove"
-              icon="fas fa-trash-can"
-              disabled={this.busy.has('h' + id)}
-              onclick={() => this.removeHighlight(h)}
-            >
-              {app.translator.trans('ernestdefoe-marginalia.forum.popup.remove')}
-            </Button>
-          </span>
+          {this.itemActions(h, editing)}
         </footer>
       </article>
+    );
+  }
+
+  head(): Mithril.Children {
+    return (
+      <div className="MarginaliaPage-head">
+        <div className="MarginaliaPage-tabs" role="tablist">
+          {(['highlights', 'bookmarks'] as Tab[]).map((tab) => (
+            <Button
+              className={'Button Button--link MarginaliaPage-tab' + (this.tab === tab ? ' is-active' : '')}
+              role="tab"
+              aria-selected={this.tab === tab ? 'true' : 'false'}
+              onclick={() => this.switchTab(tab)}
+            >
+              {t('tabs.' + tab)}
+            </Button>
+          ))}
+        </div>
+        <Dropdown
+          className="MarginaliaPage-export"
+          buttonClassName="Button"
+          icon="fas fa-download"
+          label={t('export.button')}
+          accessibleToggleLabel={extractText(t('export.button'))}
+        >
+          <a className="Button Button--link hasIcon" href={app.forum.attribute('apiUrl') + '/marginalia/export?format=markdown'} download>
+            <i className="icon fab fa-markdown Button-icon" aria-hidden="true" />
+            <span className="Button-label">{t('export.markdown')}</span>
+          </a>
+          <a className="Button Button--link hasIcon" href={app.forum.attribute('apiUrl') + '/marginalia/export?format=json'} download>
+            <i className="icon fas fa-code Button-icon" aria-hidden="true" />
+            <span className="Button-label">{t('export.json')}</span>
+          </a>
+        </Dropdown>
+      </div>
+    );
+  }
+
+  colorFilter(): Mithril.Children {
+    return (
+      <div className="MarginaliaPage-colors" role="radiogroup" aria-label={extractText(t('color'))}>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={!this.filters.color ? 'true' : 'false'}
+          className={'MarginaliaPage-colorAll' + (!this.filters.color ? ' is-active' : '')}
+          onclick={() => this.setFilter('color', '')}
+        >
+          {t('all')}
+        </button>
+        {COLORS.map((color) => (
+          <button
+            type="button"
+            role="radio"
+            aria-checked={this.filters.color === color ? 'true' : 'false'}
+            aria-label={extractText(app.translator.trans('ernestdefoe-marginalia.forum.colors.' + color))}
+            title={extractText(app.translator.trans('ernestdefoe-marginalia.forum.colors.' + color))}
+            className={`Marginalia-swatch Marginalia-swatch--${color}` + (this.filters.color === color ? ' is-active' : '')}
+            onclick={() => this.setFilter('color', this.filters.color === color ? '' : color)}
+          />
+        ))}
+      </div>
+    );
+  }
+
+  noteBlock(h: Highlight, editing: boolean): Mithril.Children {
+    const id = String(h.id());
+
+    return editing ? (
+      <div className="MarginaliaPage-edit">
+        <textarea
+          className="FormControl"
+          rows={3}
+          dir="auto"
+          aria-label={extractText(t('note'))}
+          value={this.draft}
+          oninput={(e: InputEvent) => (this.draft = (e.target as HTMLTextAreaElement).value)}
+        />
+        <div className="MarginaliaPage-editActions">
+          <Button className="Button Button--primary Button--small" loading={this.busy.has('note' + id)} onclick={() => this.saveNote(h)}>
+            {app.translator.trans('ernestdefoe-marginalia.forum.popup.save')}
+          </Button>
+          <Button className="Button Button--link Button--small" onclick={() => (this.editing = null)}>
+            {t('cancel')}
+          </Button>
+        </div>
+      </div>
+    ) : h.note() ? (
+      <p className="MarginaliaPage-note" dir="auto">
+        {h.note()}
+      </p>
+    ) : null;
+  }
+
+  itemActions(h: Highlight, editing: boolean): Mithril.Children {
+    const id = String(h.id());
+    const label = h.sourceLabel();
+
+    return (
+      <span className="MarginaliaPage-actions">
+        {label ? (
+          <Button className="Button Button--link Button--small" icon="fas fa-arrow-right" onclick={() => this.jump(h, label)}>
+            {t('jump')}
+          </Button>
+        ) : null}
+        {!editing ? (
+          <Button
+            className="Button Button--link Button--small"
+            icon="fas fa-pen"
+            onclick={() => {
+              this.editing = id;
+              this.draft = h.note() || '';
+            }}
+          >
+            {h.note() ? t('edit_note') : t('add_note')}
+          </Button>
+        ) : null}
+        <Button
+          className="Button Button--link Button--small Marginalia-remove"
+          icon="fas fa-trash-can"
+          disabled={this.busy.has('h' + id)}
+          onclick={() => this.removeHighlight(h)}
+        >
+          {app.translator.trans('ernestdefoe-marginalia.forum.popup.remove')}
+        </Button>
+      </span>
     );
   }
 

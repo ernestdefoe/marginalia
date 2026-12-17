@@ -125,6 +125,34 @@ class LessonsTest extends TestCase
     }
 
     #[Test]
+    public function deleting_a_lesson_or_its_course_takes_its_highlights_and_bookmarks(): void
+    {
+        [$courseId, $lessonId] = $this->lesson();
+        $this->assertSame(201, $this->mark(1, $lessonId)->getStatusCode());
+        [$status] = $this->json('POST', '/api/marginalia-bookmarks', 1, ['data' => [
+            'type' => 'marginalia-bookmarks', 'attributes' => ['source' => 'syllabus-lesson', 'sourceId' => $lessonId],
+        ]]);
+        $this->assertSame(201, $status);
+
+        [$status, , $raw] = $this->json('DELETE', "/api/syllabus/lessons/$lessonId", 1);
+        $this->assertLessThan(300, $status, $raw);
+        $this->assertSame(0, $this->database()->table('marginalia_highlights')->where('source', 'syllabus-lesson')->count());
+        $this->assertSame(0, $this->database()->table('marginalia_bookmarks')->where('source', 'syllabus-lesson')->count());
+
+        // And through the course: its lessons go by cascade, so the ids are
+        // read while the course is being deleted.
+        [$status, $lesson2, $raw] = $this->json('POST', "/api/syllabus/courses/$courseId/lessons", 1, ['data' => [
+            'title' => 'Proving', 'type' => 'text', 'body' => 'Let the dough rest an hour.', 'status' => 'published',
+        ]]);
+        $this->assertSame(201, $status, $raw);
+        $this->assertSame(201, $this->mark(1, (int) $lesson2['data']['id'], ['quoted' => 'dough', 'start' => 8])->getStatusCode());
+
+        [$status, , $raw] = $this->json('DELETE', "/api/syllabus/courses/$courseId", 1);
+        $this->assertLessThan(300, $status, $raw);
+        $this->assertSame(0, $this->database()->table('marginalia_highlights')->where('source', 'syllabus-lesson')->count());
+    }
+
+    #[Test]
     public function the_forum_lists_lessons_as_a_source(): void
     {
         [, $body] = $this->json('GET', '/api', 2);

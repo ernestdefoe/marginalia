@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * One marked passage in one post.
+ * One marked passage in a post, a lesson or another registered source.
  *
  * A highlight is an ANCHOR, not a copy: it stores where the passage was and
  * enough of its text to find it again, and the post remains the only source of
@@ -57,7 +57,6 @@ class Highlight extends AbstractModel
         'updated_at' => 'datetime',
     ];
 
-    protected $fillable = ['is_public', 'note', 'start', 'length', 'quoted', 'prefix', 'suffix', 'color'];
 
     public function post(): BelongsTo
     {

@@ -9,7 +9,7 @@ use Laminas\Diactoros\Response\JsonResponse;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Flarum\Locale\TranslatorInterface;
 
 /**
  * GET /api/marginalia/export?format=markdown|json — the reader's own
@@ -39,7 +39,8 @@ class ExportController implements RequestHandlerInterface
             $rows,
             $this->translator->trans('ernestdefoe-marginalia.api.export.title'),
             $this->translator->trans('ernestdefoe-marginalia.api.export.bookmarks'),
-            $this->translator->trans('ernestdefoe-marginalia.api.export.unavailable')
+            $this->translator->trans('ernestdefoe-marginalia.api.export.unavailable'),
+            $this->translator->trans('ernestdefoe-marginalia.api.export.truncated', ['count' => Export::CAP])
         );
 
         $response = new Response('php://temp', 200, [
