@@ -24,6 +24,15 @@ interface Filters {
   notes: boolean;
 }
 
+/**
+ * 🚨 A copy of the params, every time: `app.route()` deletes each parameter
+ * it puts into the path from the object it is handed, so passing the stored
+ * label emptied it, and the next link built from it went to a 404.
+ */
+function urlOf(label: SourceLabel): string {
+  return app.route(label.route.name, { ...label.route.params });
+}
+
 function t(key: string, params: Record<string, unknown> = {}) {
   return app.translator.trans('ernestdefoe-marginalia.forum.page.' + key, params);
 }
@@ -327,7 +336,7 @@ export default class HighlightsPage extends UserPage<IUserPageAttrs> {
     if (!label) return <span className="MarginaliaPage-gone">{t('gone', { source: this.sourceName(source) })}</span>;
 
     return (
-      <Link className="MarginaliaPage-title" href={app.route(label.route.name, label.route.params)} dir="auto">
+      <Link className="MarginaliaPage-title" href={urlOf(label)} dir="auto">
         {label.title}
       </Link>
     );
@@ -396,7 +405,7 @@ export default class HighlightsPage extends UserPage<IUserPageAttrs> {
 
   jump(h: Highlight, label: SourceLabel): void {
     flashOnArrival(String(h.id()));
-    m.route.set(app.route(label.route.name, label.route.params));
+    m.route.set(urlOf(label));
   }
 
   async saveNote(h: Highlight): Promise<void> {
