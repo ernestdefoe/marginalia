@@ -7,6 +7,7 @@ import Dropdown from 'flarum/common/components/Dropdown';
 import Placeholder from 'flarum/common/components/Placeholder';
 import humanTime from 'flarum/common/helpers/humanTime';
 import extractText from 'flarum/common/utils/extractText';
+import RequestError from 'flarum/common/utils/RequestError';
 import type Mithril from 'mithril';
 
 import type Bookmark from '../models/Bookmark';
@@ -53,6 +54,7 @@ export default class HighlightsPage extends UserPage<IUserPageAttrs> {
   loading = false;
   more = false;
   editing: string | null = null;
+  busy = new Set<string>();
   draft = '';
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -255,7 +257,7 @@ export default class HighlightsPage extends UserPage<IUserPageAttrs> {
               oninput={(e: InputEvent) => (this.draft = (e.target as HTMLTextAreaElement).value)}
             />
             <div className="MarginaliaPage-editActions">
-              <Button className="Button Button--primary Button--small" onclick={() => this.saveNote(h)}>
+              <Button className="Button Button--primary Button--small" loading={this.busy.has('note' + id)} onclick={() => this.saveNote(h)}>
                 {app.translator.trans('ernestdefoe-marginalia.forum.popup.save')}
               </Button>
               <Button className="Button Button--link Button--small" onclick={() => (this.editing = null)}>
@@ -291,7 +293,12 @@ export default class HighlightsPage extends UserPage<IUserPageAttrs> {
                 {h.note() ? t('edit_note') : t('add_note')}
               </Button>
             ) : null}
-            <Button className="Button Button--link Button--small Marginalia-remove" icon="fas fa-trash-can" onclick={() => this.removeHighlight(h)}>
+            <Button
+              className="Button Button--link Button--small Marginalia-remove"
+              icon="fas fa-trash-can"
+              disabled={this.busy.has('h' + id)}
+              onclick={() => this.removeHighlight(h)}
+            >
               {app.translator.trans('ernestdefoe-marginalia.forum.popup.remove')}
             </Button>
           </span>
@@ -322,6 +329,7 @@ export default class HighlightsPage extends UserPage<IUserPageAttrs> {
               <Button
                 className="Button Button--icon Button--link Marginalia-remove"
                 icon="fas fa-xmark"
+                disabled={this.busy.has('b' + b.id())}
                 aria-label={extractText(app.translator.trans('ernestdefoe-marginalia.forum.bookmark.remove'))}
                 onclick={() => this.removeBookmark(b)}
               />
@@ -409,22 +417,46 @@ export default class HighlightsPage extends UserPage<IUserPageAttrs> {
   }
 
   async saveNote(h: Highlight): Promise<void> {
-    await h.save({ note: this.draft });
-    this.editing = null;
-    m.redraw();
+    await this.guard('note' + h.id(), async () => {
+      await h.save({ note: this.draft });
+      this.editing = null;
+    });
   }
 
   async removeHighlight(h: Highlight): Promise<void> {
     if (!confirm(extractText(t('confirm_remove')))) return;
 
-    await h.delete();
-    this.highlights = this.highlights.filter((x) => x !== h);
-    m.redraw();
+    await this.guard('h' + h.id(), async () => {
+      await h.delete();
+      this.highlights = this.highlights.filter((x) => x !== h);
+    });
   }
 
   async removeBookmark(b: Bookmark): Promise<void> {
-    await b.delete();
-    this.bookmarks = this.bookmarks.filter((x) => x !== b);
+    await this.guard('b' + b.id(), async () => {
+      await b.delete();
+      this.bookmarks = this.bookmarks.filter((x) => x !== b);
+    });
+  }
+
+  /**
+   * One request per row at a time: a second tap on Remove while the first is
+   * still on its way would delete a row that is already gone. A failure has
+   * been shown by core's request handler already; anything else gets ours.
+   */
+  async guard(key: string, work: () => Promise<void>): Promise<void> {
+    if (this.busy.has(key)) return;
+
+    this.busy.add(key);
     m.redraw();
+
+    try {
+      await work();
+    } catch (error) {
+      if (!(error instanceof RequestError)) app.alerts.show({ type: 'error' }, app.translator.trans('ernestdefoe-marginalia.forum.error'));
+    } finally {
+      this.busy.delete(key);
+      m.redraw();
+    }
   }
 }

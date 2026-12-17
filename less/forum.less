@@ -232,6 +232,9 @@
 .Marginalia-float--toolbar {
   align-items: center;
   flex-wrap: wrap;
+  // 🚨 max-content: the float's containing block is the 0×0 host, so
+  // shrink-to-fit would wrap every item onto its own line.
+  width: max-content;
   max-width: ~'calc(100vw - 16px)';
 }
 
