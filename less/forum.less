@@ -76,9 +76,13 @@
   // the end of <body> it became the offset parent at the END of the document
   // instead, and a bar meant for a post 1500px down the page rendered 1500px
   // BELOW the footer — offscreen, on a page that had grown taller to hold it.
+  // rtl: physical. The JS places the float with style.left from
+  // getBoundingClientRect().left + scrollX, which counts from the LEFT edge in
+  // either direction, so the origin stays at left: 0. As inset-inline-start
+  // it moved to the right edge in RTL and the bar rendered off-screen.
   position: absolute;
   top: 0;
-  inset-inline-start: 0;
+  left: 0;
   width: 0;
   height: 0;
   z-index: var(--zindex-dropdown, 1000);
@@ -428,7 +432,6 @@ html:not(#x-hi) .MarginaliaPage .MarginaliaPage-title {
 .MarginaliaPage-item {
   border-inline-start: 4px solid var(--control-bg);
   padding-block: 6px;
-  padding-inline: 14px 0;
   padding-inline: 14px 0;
   margin-bottom: 14px;
   min-width: 0;
