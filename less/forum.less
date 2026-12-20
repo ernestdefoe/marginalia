@@ -78,7 +78,7 @@
   // BELOW the footer — offscreen, on a page that had grown taller to hold it.
   position: absolute;
   top: 0;
-  left: 0;
+  inset-inline-start: 0;
   width: 0;
   height: 0;
   z-index: var(--zindex-dropdown, 1000);
@@ -427,7 +427,8 @@ html:not(#x-hi) .MarginaliaPage .MarginaliaPage-title {
 
 .MarginaliaPage-item {
   border-inline-start: 4px solid var(--control-bg);
-  padding: 6px 0 6px 14px;
+  padding-block: 6px;
+  padding-inline: 14px 0;
   padding-inline: 14px 0;
   margin-bottom: 14px;
   min-width: 0;
@@ -535,4 +536,9 @@ html:not(#x-hi) .MarginaliaPage .MarginaliaPage-title {
 // The red stays legible on both grounds; see .Marginalia-remove above.
 .MarginaliaPage .Marginalia-remove.Button {
   color: #e35d6a;
+}
+
+// Right-to-left: the jump arrow points the reading direction.
+.MarginaliaPage-actions:dir(rtl) .fa-arrow-right {
+  transform: scaleX(-1);
 }
